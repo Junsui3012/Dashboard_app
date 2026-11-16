@@ -12,9 +12,13 @@ app.get("/", (req, res) => {
     res.send("<h1>Hello World</h1>")
 })
 
-app.get("/db_health", async (req, res) => {
+app.get("/db_health", async (req, res, next) => {
     const result = await db.execute(sql`SELECT 1;`)
-    res.json(result)
+    if (result.rows[0]['?column?'] !== 1) {
+        console.log("nigga")
+        next(new Error("failed to connect to database"))
+    }
+    res.json({ status: "ok" })
 })
 
 export default app

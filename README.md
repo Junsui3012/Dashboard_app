@@ -126,12 +126,16 @@ erDiagram
         uuid organization_id FK "composite UK (url)"
         string url "not null, composite UK (org_id)"
         boolean disabled
+        timestamptz created_at "not null"
+        integer interval_seconds "default 60, min 60"
+        integer timeout_ms "default 10000, min 1000"
     }
     Incidents {
         uuid id PK
         timestamptz started_at "not null"
         timestamptz ended_at
-        uuid monitor_id FK "not null"
+        uuid monitor_id FK "not null, partial unique index"
+        %% here, when ended_at is null: to prevenet duplicate incidents when multiple monitors report the same incident. Not required at one monitor per URL, very much important at multiple monitors for one.
 
         string error_type "timeout | DNS failure | conn refused | http failure, not null"
         smallint http_status "nullable"
@@ -141,13 +145,15 @@ erDiagram
     }
     Organizations {
         uuid id PK
-        string name
+        string name "not null"
+        timestamptz created_at "not null"
         %% TBA
     }
     Users {
         uuid id PK
         string email UK "not null"
         string name "not null"
+        timestamptz created_at "not null"
         %% TBA
     }
     Membership {
@@ -157,11 +163,11 @@ erDiagram
     }
     Roles {
         uuid id PK
-        string name "admin | editor | viewer"
+        string name UK "admin | editor | viewer"
     }
     Permissions {
         uuid id PK
-        string action "eg: read | write | delete | manage"
+        string action UK "read | insert | delete | grant | revoke"
     }
     Role_Permissions {
         uuid role_id FK, PK "composite PK"
