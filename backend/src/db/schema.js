@@ -1,4 +1,4 @@
-import { pgTable, varchar, integer, timestamp, uuid, text, pgEnum, index, primaryKey, boolean, unique, uniqueIndex, smallint } from "drizzle-orm/pg-core"
+import { pgTable, varchar, integer, timestamp, uuid, text, pgEnum, index, primaryKey, boolean, unique, uniqueIndex, smallint, check } from "drizzle-orm/pg-core"
 import { CHECK_STATUS, ERROR_TYPES } from "./enums.js"
 import { sql } from "drizzle-orm"
 
@@ -54,8 +54,16 @@ export const monitors = pgTable("monitors", {
     orgId: uuid("organization_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
     url: text("url").notNull(),
     disabled: boolean("disabled").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    intervalSec: integer("interval_seconds").notNull().default(60),
+    timeoutMs: integer("timeout_ms").notNull().default(10000),
 },
-    (table) => [unique("monitors_org_id_url_unique").on(table.orgId, table.url)]
+    (table) => [
+        unique("monitors_org_id_url_unique").on(table.orgId, table.url),
+        check("interval_seconds_range_check", sql`${table.intervalSec} BETWEEN 60 AND 86400`),
+        check("timeout_ms_range_check", sql`${table.timeoutMs} BETWEEN 1000 AND 60000`),
+        check("timeout_lt_interval_check", sql`${table.timeoutMs} <= (${table.intervalSec} * 500)`),
+    ]
 )
 
 export const checks = pgTable("checks", {

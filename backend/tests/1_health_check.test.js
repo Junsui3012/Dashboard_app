@@ -2,7 +2,7 @@ import { after, describe, it } from "node:test"
 import assert from "node:assert"
 import supertest from "supertest"
 import app from "../app.js"
-import { db } from "../src/db.js"
+import { db } from "../src/db/db.js"
 
 const api = supertest(app)
 

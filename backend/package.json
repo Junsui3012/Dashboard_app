@@ -7,7 +7,11 @@
   "scripts": {
     "test": "set ENV_TYPE=test && node --test --test-concurrency=1",
     "test:only": "npm test -- --test-only",
-    "start": "node --watch index.js"
+    "start": "node --watch index.js",
+    "make_migrations": "npx drizzle-kit generate",
+    "make_migrations:test": "set ENV_TYPE=test && npm run make_migrations",
+    "migrate": "npx drizzle-kit migrate",
+    "migrate:test": "set ENV_TYPE=test && npm run migrate"
   },
   "keywords": [],
   "author": "",

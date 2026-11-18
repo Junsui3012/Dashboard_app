@@ -1,4 +1,4 @@
-import { DATABASE_URL } from "../config/env_vars.js"
+import { DATABASE_URL } from "../../config/env_vars.js"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 // import { sql } from "drizzle-orm"

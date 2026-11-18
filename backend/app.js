@@ -1,24 +1,35 @@
 import express from "express"
 import reqLogger from "./middlewares/request_logger.js"
-import { db } from "./src/db.js"
+import { db } from "./src/db/db.js"
 import { sql } from "drizzle-orm"
+import { errorHandler } from "./middlewares/error_handler.js"
+import backendRouter from "./src/routes/index.js"
 
 const app = express()
 
-app.use(reqLogger)
 app.use(express.json())
+app.use(reqLogger)
 
 app.get("/", (req, res) => {
-    res.send("<h1>Hello World</h1>")
+    return res.send("<h1>Hello World</h1>")
 })
 
 app.get("/db_health", async (req, res, next) => {
     const result = await db.execute(sql`SELECT 1;`)
     if (result.rows[0]['?column?'] !== 1) {
-        console.log("nigga")
-        next(new Error("failed to connect to database"))
+        const err = new Error("failed to connect to database")
+        err.message = "failed to connect to database"
+        return next(err)
     }
-    res.json({ status: "ok" })
+    return res.json({ status: "ok" })
 })
+
+// app.get("/temp", (req, res) => {
+//     return res.json(a)
+// })
+
+app.use("/api", backendRouter)
+
+app.use(errorHandler)
 
 export default app

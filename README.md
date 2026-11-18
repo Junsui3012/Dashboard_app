@@ -167,7 +167,7 @@ erDiagram
     }
     Permissions {
         uuid id PK
-        string action UK "read | insert | delete | grant | revoke"
+        string action UK "read | insert | update | delete | grant | revoke"
     }
     Role_Permissions {
         uuid role_id FK, PK "composite PK"

@@ -1,7 +1,7 @@
-import app from "./app.js"
 import { PORT, HOST } from "./config/env_vars.js"
-import { db } from "./src/db.js"
+import { db } from "./src/db/db.js"
 import { cerr, cout, getErrorMessage } from "./utils/logger.js"
+import app from "./app.js"
 
 const server = app.listen(PORT, HOST, () => {
     cout(`Server listening at http://${HOST}:${PORT}`)
