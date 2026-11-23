@@ -4,6 +4,7 @@ import { db } from "./src/db/db.js"
 import { sql } from "drizzle-orm"
 import { errorHandler } from "./middlewares/error_handler.js"
 import backendRouter from "./src/routes/index.js"
+import { unknownEndpoint } from "./middlewares/unknown_endpoint.js"
 
 const app = express()
 
@@ -24,12 +25,13 @@ app.get("/db_health", async (req, res, next) => {
     return res.json({ status: "ok" })
 })
 
-// app.get("/temp", (req, res) => {
-//     return res.json(a)
-// })
+app.get("/temp", async (req, res) => {
+    return res.json((await db.execute(sql`SELECT table_name FROM information_schema.tables WHERE table_schema='public';`)).rows)
+})
 
 app.use("/api", backendRouter)
 
+app.use(unknownEndpoint)
 app.use(errorHandler)
 
 export default app

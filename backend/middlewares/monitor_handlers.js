@@ -3,7 +3,7 @@ import { errObj } from "../utils/logger.js"
 
 export const orgIdHandler = async (req, res, next) => {
     const orgId = process.env.ORG_ID
-    if (!orgId) return res.status(403).json(errObj(`Action denied!`))
+    if (!orgId) return res.status(403).json(errObj(`Action denied`))
     res.locals.orgId = orgId
     next()
 }
@@ -11,6 +11,6 @@ export const orgIdHandler = async (req, res, next) => {
 export const bodyUrlChecker = async (req, res, next) => {
     const body = req.body
 
-    if (!body?.url) return res.status(400).json(errObj(`Invalid input!`))
+    if (!body?.url) return res.status(400).json(errObj(`Invalid input`))
     next()
 }
