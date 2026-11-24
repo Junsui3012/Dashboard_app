@@ -1,0 +1,32 @@
+# This folder contains the utility functions and objects.
+The helper functions and other objects that help us reuse same logic in multiple places.
+
+## logger.js
+- This file contains the functions for custom logging at various places in our code.
+- `cout` is simple console output for the time being, useful for debugging and tracking. Can be replaced in future for storing in a file.
+- `cerr` is simple console error output for the time being, useful for debugging and tracking.
+- `errObj` gives us the object to be returned to the client when an error is encountered.
+- `getErrorMessage` extracts the message from an error object.
+
+## test_utils.js
+- This file contains the functions and variables to be used in test files.
+- `arbitrary_org_id` is an extra organization id so that we can test if our logic and routes behave as intended when interacting with some object that belongs to another organization.
+- `tables` is a variable that contains the list of all tables in the database.
+- `clearTable` takes a table's name and deletes all records from it, no matter what organization.
+- `clearMonitors` deletes all records from the monitors table.
+- `deleteMonitor` deletes a monitor from the monitors table using the given id.
+- `insertMonitors` takes 1 or more objects as parameters that are to be inserted as rows in the monitors table.
+- `getMonitors` fetches the details of all the rows from the monitors table.
+- `getMonitor` fetches the details of any 1 monitor using it's id from the monitors table.
+
+## errors.js
+- This file contains utility functions and methods for the errorHandler middleware. This was created so that we can normalize the different types of errors that might occur in our code, like explicitly thrown errors at runtime, database errors, express & http errors and our own logical or syntax errors. This creates a central point for handling all 
+- `AppError` is a defined class that can be used by the developers of this application to throw errors within the code for intentional behavior.
+- `createErrorMessageObject` creates the object with the required fields that is normalized and ready to be sent to the client. The messages in this object is not explanatory, meaning that the user only gets a vague idea about what's wrong without exposing the internal workings or structure of our application.
+- `stripParams` removes anything after the params in database query errors so that user's sensitive doesn't get logged.
+- `pg_error_mapping` maps postgres database error codes to respective messages to be sent to user.
+- `isInternalError`, `isPgError`, `isHttpError` are all used to check whether the error belongs to that category of errors or not.
+- `findErrorInChain` is used to find the deepest cause that first triggered an error in the cause chain of the error objects.
+- `getChain` gets the trail that the series of errors caused, from the one that triggered the first error to the latest uppermost level.
+- `classifyAsInternalError`, `classifyAsPgError`, `classifyAsHttpError` are all used to return the required error object to be sent to client if the error falls into that category.
+- `classfiers` is the list of all the classifiers to be exported outside to the error handler.

@@ -1,5 +1,6 @@
 import { DatabaseError } from "pg"
 
+// class for thrown errors in code
 export class AppError extends Error {
     constructor(message, { status = 500, code = "SERVER_ERROR", details, source, expose } = {}) {
         super(message, { cause: source })
@@ -11,6 +12,7 @@ export class AppError extends Error {
     }
 }
 
+// returns the object to be sent to the client. should contain only normalized messages
 export const createErrorMessageObject = ({ status, code, message, details, expose, source }) => {
     return {
         status: status ?? 500,
@@ -21,8 +23,10 @@ export const createErrorMessageObject = ({ status, code, message, details, expos
     }
 }
 
+// removes the params from the string. Required so that user's sensitive data doesn't get logged
 export const stripParams = (message) => String(message ?? "").split('\nparams:')[0]
 
+// returns the trail of the cause and errors, since many errors are caused by another, that by another and so on, we need to know which error comes from where so that we can reach the root cause
 export const getChain = (err, maxDepth = 10) => {
     const chain = []
     const seen = new Set()
@@ -39,10 +43,12 @@ export const getChain = (err, maxDepth = 10) => {
     return chain
 }
 
+// checks if an error falls in this category or not
 const isInternalError = (err) => err instanceof AppError
 const isPgError = (err) => err instanceof DatabaseError
 const isHttpError = (err) => Number.isInteger(err.status) || Number.isInteger(err.statusCode)
 
+// mappings of database error codes to their respective message
 const pg_error_mapping = {
     // foreign key violation
     '23503': { status: 409, code: 'FOREIGN_KEY_VIOLATION', message: 'Referenced source conflict' },
@@ -64,6 +70,7 @@ const pg_error_mapping = {
     '53300': { status: 503, code: 'DB_BUSY', message: 'Service busy, try again later' },
 }
 
+// explores the cause chain of an error object and finds the deepest, first cause point of error
 const findErrorInChain = (error, maxDepth = 10) => {
     for (let i = 0; error && i < maxDepth; i++) {
         if (isPgError(error)) return error
@@ -72,6 +79,7 @@ const findErrorInChain = (error, maxDepth = 10) => {
     return null
 }
 
+// logic to return the error message object when the error is classified as an internal thrown error
 const classifyAsInternalError = (error) => {
     if (!isInternalError(error)) return null
     return createErrorMessageObject({
@@ -84,6 +92,7 @@ const classifyAsInternalError = (error) => {
     })
 }
 
+// logic to return the error message object when the error is classified as a database thrown error
 const classifyAsPostgresError = (error) => {
     error = findErrorInChain(error)
     if (!isPgError(error)) return null
@@ -106,6 +115,7 @@ const classifyAsPostgresError = (error) => {
     })
 }
 
+// logic to return the error message object when the error is classified as an http thrown error
 const classifyAsHttpError = (error) => {
     if (!isHttpError(error)) return null
     const status = error.status ?? error.statusCode
@@ -120,6 +130,7 @@ const classifyAsHttpError = (error) => {
     })
 }
 
+// exporting the list of classifiers
 export const classifiers = [
     classifyAsInternalError,
     classifyAsPostgresError,
