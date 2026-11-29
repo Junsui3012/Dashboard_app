@@ -1,4 +1,4 @@
-import { pgTable, varchar, integer, timestamp, uuid, text, pgEnum, index, primaryKey, boolean, unique, uniqueIndex, smallint, check } from "drizzle-orm/pg-core"
+import { pgTable, varchar, integer, timestamp, uuid, text, pgEnum, index, primaryKey, boolean, unique, uniqueIndex, smallint, check, char } from "drizzle-orm/pg-core"
 import { CHECK_STATUS, ERROR_TYPES } from "./enums.js"
 import { sql } from "drizzle-orm"
 
@@ -34,13 +34,19 @@ export const users = pgTable("users", {
     id: uuid("id").defaultRandom().primaryKey(),
     email: varchar("email", { length: 255 }).unique().notNull(),
     name: varchar("name", { length: 255 }).notNull(),
+    passwordHash: varchar("password_hash", { length: 255 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-})
+},
+    (t) => [check("users_email_lowercase_check", sql`${t.email} = lower(btrim(${t.email}))`)]
+)
 
 export const membership = pgTable("membership", {
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     orgId: uuid("organization_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
     roleId: uuid("role_id").notNull().references(() => roles.id, { onDelete: "restrict" }),
+    roleVer: integer("role_ver").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 },
     (table) => [
         primaryKey({ columns: [table.orgId, table.userId] }),
@@ -92,5 +98,18 @@ export const incidents = pgTable("incidents", {
         uniqueIndex("one_open_incident_per_monitor")
             .on(table.monitorId)
             .where(sql`${table.endedAt} IS NULL`),
+    ]
+)
+
+// tokens and sessions
+export const refreshTokens = pgTable("refresh_tokens", {
+    tokenHash: char("token_hash", { length: 64 }).primaryKey(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+},
+    (t) => [
+        index("refresh_tokens_expires_at_index").on(t.expiresAt),
+        index("refresh_tokens_user_id_index").on(t.userId),
     ]
 )

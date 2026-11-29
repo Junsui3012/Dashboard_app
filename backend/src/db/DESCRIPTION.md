@@ -19,8 +19,10 @@ All database related definitions and configurations live here.
   * Permissions granted by roles.
   * Mapping of roles to the permissions it grants.
     - Uses a composite primary key making each role -> permission mapping unique, role first because we're unlikely to explore which roles does a permission belongs to. Even if we do, the values are too few to matter realistically.
+    - Role version can be used to detect whether any changes were made to the user's roles, if yes, access tokens can be revoked in redis using this value. It could also be done with updated_at.
 - Users and organizations tables.
   * Table for details of a user account.
+    - Uses a check to reject any emails that are not lowercase or have trailing spaces as a guardrail, the conversion will be done at application level.
   * Table for details of an organization.
   * Memebership table for mapping users to their organization.
     - Uses a composite primary key making each organization -> user mapping unique, organization first because we're likely to query an organization's users very often. This ensures that an organization's users are stored in a series.
@@ -37,6 +39,11 @@ All database related definitions and configurations live here.
     - *Will add a partition to this in later implementations.
   * Table for storing incidents.
     - Has a partial unique partial index on monitor id where ended at is NULL, i.e., the id already has an open incident so it cannot start another incident until the last one is fixed.
+- Refresh tokens and sessions tables.
+  * Table for storing the details of the refresh tokens so they can be tracked, revoked, managed and modified.
+    - Made token hash the primary key since it's technically supposed to be unique, is the main metric for token lookup like in logout. Each value is stored as the SHA256 hash of the original token.
+    - Added an index on user id to remove all tokens associated with this user.
+    - Added an index on expires at so all expired tokens can be removed in a single fast wash.
 
 ## seed.js
 - This is used to put dummy data in the database.

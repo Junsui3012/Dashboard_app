@@ -10,6 +10,7 @@ Here we define the various test and edge cases to automate validation and proper
 
 ## 2_monitor_api_check.test.js
 - Tests the monitors route and operations, whether they are working properly as intended.
+- *currently marked for re-structuring for bad suite design.
 - Before any test, all the tables in the test database are cleared and then seeded with fresh values over and over.
 - In the first suite, we try to make sure that the operations are able to add the correct values and the returned data matches that stored in the databases.
   * Before any of these tests, we make sure to clear all previous monitors and add a new monitor in the monitors table to start testing. We assign the returned database object to a variable scoped outside the beforeEach function.

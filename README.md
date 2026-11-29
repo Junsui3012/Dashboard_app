@@ -14,7 +14,7 @@
 
 ## Progress
 1. [x] Requirements
-2. [ ] Data model and ingestion
+2. [x] Data model and ingestion
 3. [ ] API and auth
 4. [ ] Scheduler and worker
 5. [ ] Dashboard frontend
@@ -49,6 +49,11 @@
 - We can implement a chart at the top of the page which shows the latency fluctuation over time as the curve.
 - Sort batches by worker_id before inserting. Every 60 seconds, sort your array of worker records by worker_id in your backend code before running a multi-row INSERT. This turns random UUID index lookups into an orderly, sequential pass through the B-tree.
 - Keep created_at in your WHERE clause. Always include a time range filter (e.g., `AND created_at >= now() - interval '7 days'`) when querying for a chart. This enables partition pruning, allowing PostgreSQL to completely ignore older partitions and only touch the relevant week or month.
+- Before getting monitors, we first check if the organization ID is valid or not, then we check if the user actually has memebership in it or not, if not then we return 403.
+- For auth, we are omitting sessions for the time being. They might be added in a later build. Logout is per-device: it deletes only the current device's refresh token and sets a user-level tva in Redis, which invalidates every access token issued before that moment. Other devices get a 401 on their next request, call /auth/refresh with their own still-valid refresh token, and continue with a new access token (one extra refresh, no re-login). We are using redis cache as cache-aside and the application jumps to DB calls if redis is down. 
+- We have also yet to implement reuse detection for refresh tokens. This can later be achieved by making a family_id column in the table and also creating a sessions table for each user's login session. Right now, the refresh tokens stay constant, non-rotating and expire at a constant time after creation.
+- Our model is currently very simple, it trusts a user with access token, checks for the role in redis cache, checks if the tva is valid, and let's them perform the action. Let's go with failing open design.
+- For permissions, we'll initialize an internal data structure that stores the permissions for roles since they rarely change.
 
 ## Things to watch out for
 - If two workers run at the same time, how does each one claim a different work without collision.
@@ -173,4 +178,130 @@ erDiagram
         uuid role_id FK, PK "composite PK"
         uuid permission_id FK, PK "composite PK"
     }
+```
+
+## Sequence Diagram
+- [ ] Auth Flow (users)
+- [ ] login
+```mermaid
+sequenceDiagram
+    autonumber
+    participant u@{ "type":"actor", "alias":"User" }
+    participant c as Client
+    participant a as API
+    participant DB@{ "type":"database" }
+    u->>c: Enter credentials
+    c->>+a: POST /auth/login
+    break Missing or malformatted input fields
+        a-->>c: 400, Error object
+        c-->>u: Error message
+    end
+    a->>+DB: FETCH user details and passwordHash
+    DB-->>-a: user details and passwordHash
+    alt email doesn't exist
+        a->>a: compare password with a dummy hash
+    else email exists
+        a->>a: compare password with passwordHash
+    end
+    alt Invalid credentials
+        a-->>c: 401, Error object
+        c-->>u: Error message
+    else Valid credentials
+        Note over a: Create an opaque refresh token
+        Note over a: Create an access token with fields<br/>iss: issuer(sender)<br/>aud: audience(receiver)<br/>sub: subject(user id)<br/>exp: expiry time<br/>iat: issued at<br/>jti: token id
+        a->>+DB: INSERT refresh token hash, user id, exp
+        DB-->>-a: DB response
+        break DB error
+            a-->>c: 500, Error object
+            c-->>u: Error message
+        end
+        a-->>-c: 200, Refresh Token in cookie<br/>+ Access Token in body
+        c-->>u: Welcome message
+        c-->>u: Redirect to main page
+    end
+```
+- [ ] register
+```mermaid
+sequenceDiagram
+    autonumber
+    participant u@{ "type":"actor", "alias":"User" }
+    participant c as Client
+    participant a as API
+    participant d@{ "type":"database", "alias":"DB" }
+    u->>c: Enter credentials
+    c->>+a: POST /auth/register
+    break Missing or Malformatted input
+        a-->>c: 400, Error object
+        c-->>u: Error message
+    end
+    Note over a: Normalize and<br/>hash credentials
+    a->>+d: INSERT name, email, pHash
+    d-->>-a: DB response (error or success)
+    alt If email exists
+        a-->>c: 409, Error object
+        c-->>u: Error message
+    else DB error
+        a-->>c: 500, Error object
+        c-->>u: Error message
+    else Successful insertion
+        a-->>c: 201, id, email, name
+        c-->>u: Registration success message
+        c->>a: POST /auth/login
+    end
+    deactivate a
+```
+- [ ] logout
+```mermaid
+sequenceDiagram
+    autonumber
+    participant u@{ "type":"actor", "alias":"User" }
+    participant c as Client
+    participant a as API
+    participant d@{ "type":"database", "alias":"DB" }
+    participant cac@{ "type":"database", "alias":"Redis" }
+    u->>c: Click logout
+    c->>+a: POST /auth/logout
+    break Empty cookies
+        a-->>c: 204
+        c-->>u: Logout success message
+        c-->>u: Redirects to login page 
+    end
+    a->>a: Get token and hash it<br/>with SHA256 algorithm
+    a->>+d: DELETE tokenHash<br/> RETURNING userId
+    d-->>-a: user id or nothing
+    opt user id exists
+        a->>cac: SET "tva:<user_id>" -> <cur_time> EX <access_TTL>
+    end
+    a->>a: Clear cookies
+    a-->>-c: 204
+    c-->>u: Logout success message
+    c-->>u: Redirects to login page 
+```
+- [ ] refresh
+```mermaid
+sequenceDiagram
+    autonumber
+    participant u@{ "type":"actor", "alias":"User" }
+    participant c as Client
+    participant a as API
+    participant d@{ "type":"database", "alias":"DB" }
+    u->>c: Perform some action
+    Note over c: Expired access token<br/>Received 401
+    c->>+a: POST /auth/refresh
+    break Empty cookies
+        a-->>c: 401, Error object
+        c-->>u: Error message
+        c-->>u: Redirect to login
+    end
+    a->>a: Get token and hash<br/>using SHA256 algorithm
+    a->>+d: Fetch tokenHash
+    d-->>-a: DB response
+    break Not found or Expired
+        a-->>c: 401, Error object
+        c-->>u: Error message
+        c-->>u: Redirect to login
+    end
+    Note over a: Create an access token with fields<br/>iss: issuer(sender)<br/>aud: audience(receiver)<br/>sub: subject(user id)<br/>exp: expiry time<br/>iat: issued at<br/>jti: token id
+    a-->>-c: 200, access token in body
+    c->>a: Resume action
 ```

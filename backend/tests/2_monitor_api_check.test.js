@@ -133,7 +133,7 @@ describe('When referencing a monitor in another organization, the route throws',
         })
     })
 
-    it('when trying to get', async (t) => {
+    it('when trying to get a specific monitor', async (t) => {
         const response = await api.get(`${base_url}/${other_rec.id}`)
             .expect(404)
             .expect('content-type', /application\/json/)
