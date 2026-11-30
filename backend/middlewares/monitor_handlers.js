@@ -1,9 +1,8 @@
-import express from "express"
-import { errObj } from "../utils/logger.js"
+import { AppError } from "../utils/errors.js"
 
 export const orgIdHandler = async (req, res, next) => {
     const orgId = process.env.ORG_ID
-    if (!orgId) return res.status(403).json(errObj(`Action denied`))
+    if (!orgId) throw new AppError(`Action denied`, { status: 403, code: "FORBIDDEN" })
     res.locals.orgId = orgId
     next()
 }
@@ -11,6 +10,6 @@ export const orgIdHandler = async (req, res, next) => {
 export const bodyUrlChecker = async (req, res, next) => {
     const body = req.body
 
-    if (!body?.url) return res.status(400).json(errObj(`Invalid input`))
+    if (!body?.url) throw new AppError(`Bad URL`, { status: 400, code: "INVALID_INPUT" })
     next()
 }

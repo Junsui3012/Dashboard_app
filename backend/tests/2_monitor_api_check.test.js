@@ -10,34 +10,38 @@ const api = supertest(app)
 const base_url = '/api/monitors'
 const toJSON = (rec) => JSON.parse(JSON.stringify(rec))
 
+let other_rec, main_rec
+
 beforeEach(async () => {
     for (const table of tables) {
         await clearTable(table)
     }
 
-    await initial_seeding()
+    await initial_seeding();
+
+    [other_rec, main_rec] = await insertMonitors({
+        orgId: arbitrary_org_id,
+        url: "https://example.com/",
+    }, {
+        orgId: process.env.ORG_ID,
+        url: "https://google.com/",
+    })
 })
 
-describe('The monitor route', () => {
-    let new_rec
-
-    beforeEach(async () => {
-        await clearTable('monitors');
-        new_rec = (await insertMonitors({
-            orgId: process.env.ORG_ID,
-            url: "https://example.com/",
-        }))[0]
-    })
-
-    it('can respond with all monitors returned', async (t) => {
+describe('The GET / monitor route', () => {
+    it('can respond with all monitors within the organization only', async (t) => {
         const response = await api.get(base_url)
             .expect(200)
             .expect('content-type', /application\/json/)
 
         assert.strictEqual(response.body.length, 1)
+        assert.deepStrictEqual(response.body[0], toJSON(main_rec))
         t.diagnostic(`${JSON.stringify(response.body[0], null, 2)}`)
     })
 
+})
+
+describe('The POST / monitor route', () => {
     it('can register a new monitor', async (t) => {
         const db_before = await getMonitors()
 
@@ -58,52 +62,9 @@ describe('The monitor route', () => {
         t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
     })
 
-    it('can retreive a specific monitor', async (t) => {
-        const response = await api.get(`${base_url}/${new_rec.id}`)
-            .expect(200)
-            .expect('content-type', /application\/json/)
-
-        assert.deepStrictEqual(response.body, toJSON(new_rec))
-        t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
-    })
-
-    it('can delete monitors', async (t) => {
-        const db_before = await getMonitors()
-
-        const response = await api.delete(`${base_url}/${new_rec.id}`)
-            .expect(200)
-            .expect('content-type', /application\/json/)
-
-        const db_after = await getMonitors()
-
-        assert.strictEqual(db_after.length, db_before.length - 1)
-        assert.strictEqual(await getMonitor(new_rec.id), undefined, 'monitor still exists in db')
-        assert.deepStrictEqual(response.body, { url: new_rec.url, id: new_rec.id, orgId: new_rec.orgId })
-
-        t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
-    })
-
-    it('can update existing monitors', async (t) => {
+    it('throws when inserting duplicate url in the same organization', async (t) => {
         const data = {
-            url: 'https://google.com/'
-        }
-
-        const response = await api.patch(`${base_url}/${new_rec.id}/new_url`)
-            .send(data)
-            .expect(200)
-            .expect('content-type', /application\/json/)
-
-        const db_record = await getMonitor(new_rec.id)
-
-        assert.deepStrictEqual(response.body, toJSON(db_record))
-        assert.strictEqual(response.body.url, data.url)
-
-        t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
-    })
-
-    it('throws when inserting the same url in the same organization', async (t) => {
-        const data = {
-            url: "https://example.com/",
+            url: "https://google.com/",
         }
 
         const response = await api.post(base_url)
@@ -116,32 +77,43 @@ describe('The monitor route', () => {
     })
 })
 
-describe('When referencing a monitor in another organization, the route throws', () => {
-    // all tests assume that at least for now, the client belongs to the org in .env
+describe('The GET /:id monitor route', () => {
+    it('can retreive a specific monitor', async (t) => {
+        const response = await api.get(`${base_url}/${main_rec.id}`)
+            .expect(200)
+            .expect('content-type', /application\/json/)
 
-    let main_rec, other_rec
-
-    beforeEach(async () => {
-        await clearTable('monitors');
-
-        [other_rec, main_rec] = await insertMonitors({
-            orgId: arbitrary_org_id,
-            url: "https://example.com/",
-        }, {
-            orgId: process.env.ORG_ID,
-            url: "https://google.com/",
-        })
+        assert.deepStrictEqual(response.body, toJSON(main_rec))
+        t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
     })
 
-    it('when trying to get a specific monitor', async (t) => {
+    it('throws when trying to get from a different organization', async (t) => {
         const response = await api.get(`${base_url}/${other_rec.id}`)
             .expect(404)
             .expect('content-type', /application\/json/)
 
         assert.strictEqual(response.body.status, 'error')
     })
+})
 
-    it('when trying to delete', async (t) => {
+describe('The DELETE /:id monitor route', () => {
+    it('can delete monitors', async (t) => {
+        const db_before = await getMonitors()
+
+        const response = await api.delete(`${base_url}/${main_rec.id}`)
+            .expect(200)
+            .expect('content-type', /application\/json/)
+
+        const db_after = await getMonitors()
+
+        assert.strictEqual(db_after.length, db_before.length - 1)
+        assert.strictEqual(await getMonitor(main_rec.id), undefined, 'monitor still exists in db')
+        assert.deepStrictEqual(response.body, { url: main_rec.url, id: main_rec.id, orgId: main_rec.orgId })
+
+        t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+    })
+
+    it('when trying to delete from a different organization', async (t) => {
         const response = await api.delete(`${base_url}/${other_rec.id}`)
             .expect(404)
             .expect('content-type', /application\/json/)
@@ -149,8 +121,28 @@ describe('When referencing a monitor in another organization, the route throws',
         assert.strictEqual(response.body.status, 'error')
         t.diagnostic(JSON.stringify(response.body))
     })
+})
 
-    it('when trying to patch/update', async (t) => {
+describe('The PATCH /:id/new_url monitor route', () => {
+    it('can update existing monitors', async (t) => {
+        const data = {
+            url: 'https://google.com/'
+        }
+
+        const response = await api.patch(`${base_url}/${main_rec.id}/new_url`)
+            .send(data)
+            .expect(200)
+            .expect('content-type', /application\/json/)
+
+        const db_record = await getMonitor(main_rec.id)
+
+        assert.deepStrictEqual(response.body, toJSON(db_record))
+        assert.strictEqual(response.body.url, data.url)
+
+        t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+    })
+
+    it('throws when trying to patch/update from different organization', async (t) => {
         const response = await api.patch(`${base_url}/${other_rec.id}/new_url`)
             .send({ url: 'https://bing.com/' })
             .expect(404)

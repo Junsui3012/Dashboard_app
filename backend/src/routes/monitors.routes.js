@@ -1,9 +1,9 @@
 import express from "express"
 import { db } from "../db/db.js"
 import { monitors } from "../db/schema.js"
-import { errObj } from "../../utils/logger.js"
 import { and, eq } from "drizzle-orm"
 import { bodyUrlChecker, orgIdHandler } from "../../middlewares/monitor_handlers.js"
+import { AppError } from "../../utils/errors.js"
 
 const monitorRouter = express.Router()
 
@@ -13,7 +13,7 @@ monitorRouter.use(orgIdHandler)
 // checks if ID is provided
 monitorRouter.param("id", (req, res, next, id) => {
     const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-    if (!ID_RE.test(id)) return res.status(400).json(errObj(`Invalid id format: ${id}`))
+    if (!ID_RE.test(id)) throw new AppError(`Invalid id format: ${id}`, { status: 400, code: "INVALID_INPUT" })
     next()
 })
 
@@ -33,7 +33,7 @@ monitorRouter.get("/:id", async (req, res) => {
         .from(monitors)
         .where(and(eq(monitors.orgId, res.locals.orgId), eq(monitors.id, id)))
 
-    if (db_result.length === 0) return res.status(404).json(errObj(`Monitor not found`))
+    if (db_result.length === 0) throw new AppError(`Monitor not found`, { status: 404, code: "NOT_FOUND" })
     return res.json(db_result[0])
 })
 
@@ -65,7 +65,7 @@ monitorRouter.delete("/:id", async (req, res) => {
             url: monitors.url,
         })
 
-    if (deleted.length === 0) return res.status(404).json(errObj(`Monitor not found`))
+    if (deleted.length === 0) throw new AppError(`Monitor not found`, { status: 404, code: "NOT_FOUND" })
     return res.json(deleted[0])
 })
 
@@ -80,7 +80,7 @@ monitorRouter.patch('/:id/new_url', bodyUrlChecker, async (req, res) => {
         .where(and(eq(monitors.orgId, res.locals.orgId), eq(monitors.id, id)))
         .returning()
 
-    if (updated.length === 0) return res.status(404).json(errObj(`Monitor not found`))
+    if (updated.length === 0) throw new AppError(`Monitor not found`, { status: 404, code: "NOT_FOUND" })
     return res.json(updated[0])
 })
 

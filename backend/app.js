@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm"
 import { errorHandler } from "./middlewares/error_handler.js"
 import backendRouter from "./src/routes/index.js"
 import { unknownEndpoint } from "./middlewares/unknown_endpoint.js"
+import { AppError } from "./utils/errors.js"
 
 const app = express()
 
@@ -18,7 +19,7 @@ app.get("/", (req, res) => {
 app.get("/db_health", async (req, res, next) => {
     const result = await db.execute(sql`SELECT 1;`)
     if (result.rows[0]['?column?'] !== 1) {
-        const err = new Error("failed to connect to database")
+        const err = new AppError("failed to connect to database")
         err.message = "failed to connect to database"
         return next(err)
     }
