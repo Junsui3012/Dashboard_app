@@ -10,7 +10,8 @@
     "start": "node --watch index.js",
     "generate": "npx drizzle-kit generate",
     "migrate": "npx drizzle-kit migrate",
-    "migrate:test": "set ENV_TYPE=test && npm run migrate"
+    "migrate:test": "set ENV_TYPE=test && npm run migrate",
+    "dropMigration": "npx drizzle-kit drop"
   },
   "keywords": [],
   "author": "",

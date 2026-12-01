@@ -107,14 +107,15 @@ erDiagram
 - [ ] Database tables
 ```mermaid
 erDiagram
-    Monitors ||--o{ Checks  : of
+    Monitors ||--o{ Checks : of
     Monitors ||--o{ Incidents : recorded
     Organizations ||--o{ Monitors: has_assigned
-    Organizations ||--o{ Membership : has
-    Users ||--o{ Membership : works_for
-    Roles ||--o{ Membership : given_to
-    Roles ||--o{ Role_Permissions : grants
-    Permissions ||--o{ Role_Permissions : defined_for
+    Organizations ||--o{ Membership: has
+    Users ||--o{ Membership: works_for
+    Roles ||--o{ Membership: given_to
+    Roles ||--o{ Role_Permissions: grants
+    Permissions ||--o{ Role_Permissions: defined_for
+    Users ||--|{ Refresh_Tokens: has_sessions
     Checks {
         uuid monitor_id FK, PK "composite PK"
         timestamptz checked_at PK "composite PK, partitioned monthly/weekly"
@@ -130,16 +131,17 @@ erDiagram
         uuid id PK
         uuid organization_id FK "composite UK (url)"
         string url "not null, composite UK (org_id)"
-        boolean disabled
+        boolean disabled "default false"
         timestamptz created_at "not null"
         integer interval_seconds "default 60, min 60"
         integer timeout_ms "default 10000, min 1000"
+        boolean strict_success "default false"
     }
     Incidents {
         uuid id PK
         timestamptz started_at "not null"
         timestamptz ended_at
-        uuid monitor_id FK "not null, partial unique index"
+        uuid monitor_id FK "not null, partial unique index where ended_at is null"
         %% here, when ended_at is null: to prevenet duplicate incidents when multiple monitors report the same incident. Not required at one monitor per URL, very much important at multiple monitors for one.
 
         string error_type "timeout | DNS failure | conn refused | http failure, not null"
@@ -177,6 +179,12 @@ erDiagram
     Role_Permissions {
         uuid role_id FK, PK "composite PK"
         uuid permission_id FK, PK "composite PK"
+    }
+    Refresh_Tokens {
+        string token_hash PK "fixed length: 64"
+        timestamptz created_at "not null"
+        timestamptz expiresAt "not null"
+        uuid user_id FK "not null"
     }
 ```
 

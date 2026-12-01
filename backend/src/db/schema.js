@@ -37,7 +37,7 @@ export const users = pgTable("users", {
     passwordHash: varchar("password_hash", { length: 255 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 },
-    (t) => [check("users_email_lowercase_check", sql`${t.email} = lower(btrim(${t.email}))`)]
+    (table) => [check("users_email_lowercase_check", sql`${table.email} = lower(btrim(${table.email}))`)]
 )
 
 export const membership = pgTable("membership", {
@@ -63,6 +63,7 @@ export const monitors = pgTable("monitors", {
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     intervalSec: integer("interval_seconds").notNull().default(60),
     timeoutMs: integer("timeout_ms").notNull().default(10000),
+    strictSuccess: boolean("strict_success").notNull().default(false),
 },
     (table) => [
         unique("monitors_org_id_url_unique").on(table.orgId, table.url),
@@ -108,8 +109,8 @@ export const refreshTokens = pgTable("refresh_tokens", {
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
 },
-    (t) => [
-        index("refresh_tokens_expires_at_index").on(t.expiresAt),
-        index("refresh_tokens_user_id_index").on(t.userId),
+    (table) => [
+        index("refresh_tokens_expires_at_index").on(table.expiresAt),
+        index("refresh_tokens_user_id_index").on(table.userId),
     ]
 )

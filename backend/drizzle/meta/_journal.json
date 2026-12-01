@@ -22,6 +22,13 @@
       "when": 1796051971113,
       "tag": "0002_salty_banshee",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796124082378,
+      "tag": "0003_typical_bill_hollister",
+      "breakpoints": true
     }
   ]
 }
