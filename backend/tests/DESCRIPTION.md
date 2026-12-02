@@ -27,3 +27,37 @@ Here we define the various test and edge cases to automate validation and proper
   * Tests `PATCH /:id/new_url` if an organization can change the url of a monitor.
   * Tests 404 NOT FOUND when trying to `PATCH /:id/new_url` another organizations's monitor.
 - We close the connection with after so our tests can move forward.
+
+## 3_probe_function.test.js
+- Tests the probe function in the checker/ folder and ensures it returns the correct result type based on the situation
+- Before any test, we first initialize a global http server so we can simulate different situations accordingly. We only have to change the handler function which automatically updates how the server behaves without having to restart the server everytime and assigning a new port.
+- Note that we have written the start of server in a promise and waited for it to resolve. This is required because server.listen(port, cb) immediately returns synchronously after executing and moves on to the next line of code but the server may not be listening yet because the function only initialized the socket mounting, we want our tests to begin only once the server actually starts listening. The same is true for server.close(cb).
+- We put the test server on port 0, i.e., any random available port.
+- We have a suite for testing input validation.
+  * Tests whether the probe function accepts valid URLs.
+  * Tests whether the probe function accepts URLs with leading and trailing whitespaces.
+  * Tests whether the probe function throws `AppError` on non URL strings when strict mode is on or off.
+  * Tests whether the probe function throws `AppError` on URL embedded in a string when strict mode is on or off.
+  * Tests whether the probe function throws `AppError` on a URL with different protocol when strict mode is on or off.
+- We have a suite for leniently testing HTTP response on an active server.
+  * Tests whether probe returns 'ok' for 2XX responses with 'http_error' errorType.
+  * Tests whether probe returns 'ok' for 4XX responses with 'http_error' errorType.
+  * Tests whether probe returns 'bad' for 5XX responses with 'http_error' errorType.
+- We have a suite for strictly testing HTTP response on an active server.
+  * Tests whether probe returns 'ok' for 2XX responses with 'http_error' errorType.
+  * Tests whether probe returns 'bad' for 4XX responses with 'http_error' errorType.
+  * Tests whether probe returns 'bad' for 5XX responses with 'http_error' errorType.
+- We have a suite for testing connection refusal on an inactive server.
+  * Before any tests in this suite, creates and closes another arbitrary server.
+  * Tests whether probe returns 'bad' when requesting the closed server with 'connection_refused' errorType.
+- We have a suite for testing timeout on an unresponsive server.
+  * Before any tests in this suite, makes handler a function which never returns a response.
+  * Tests whether probe returns 'bad' after 10s (default) of requesting with 'timeout' errorType.
+  * Tests whether probe returns 'bad' after 1s (minimum) of requesting with 'timeout' errorType.
+  * Tests whether probe returns 'bad' after 60s (maximum) of requesting with 'timeout' errorType.
+- We have a suite for testing dns failure on some unresolvable host.
+  * Tests whether probe returns 'bad' on the unresolvable host (.invalid) with 'dns_failure' errorType.
+- We have a suite for testing miscellaneous server behaviour.
+  * Tests whether probe returns 'bad' when connection socket gets destroyed mid request with 'other' errorType.
+  * Tests whether probe returns 'bad' when response header is too large with 'other' errorType.
+- We close the global http server so our tests can move forward.

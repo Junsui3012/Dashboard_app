@@ -23,8 +23,8 @@ const extractErrors = (cause) => {
     return codes_messages
 }
 
-export const probe = async ({ url, timeoutMs, strictSuccess = false }) => {
-    if (!validateUrl(url)) throw new AppError('Provided Invalid URL', { status: 400, code: "INVALID_INPUT" })
+export const probe = async ({ url, timeoutMs = 10000, strictSuccess = false }) => {
+    if (!validateUrl(url)) throw new AppError('Provided Invalid URL to probe', { status: 400, code: "INVALID_INPUT" })
     const started = performance.now()
     try {
         const response = await fetch(url, {
@@ -34,7 +34,7 @@ export const probe = async ({ url, timeoutMs, strictSuccess = false }) => {
 
         const latency = Math.round(performance.now() - started)
 
-        await response.body?.cancel()
+        await response.body?.cancel() // Skips waiting for the body object
 
         const isUp = strictSuccess ? response.ok : response.status < 500
         if (isUp) return {
