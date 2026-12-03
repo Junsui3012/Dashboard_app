@@ -33,6 +33,7 @@ All database related definitions and configurations live here.
     - Checks for interval to be between 60 seconds and 24 hours.
     - Checks for timeout to be between 1 second and 60 seconds.
     - Checks for timeout to be at least less than half of interval period. This ensures there are no race conditions.
+    - Partial index for next_check_at where disabled is false so active monitors can be fetched quickly.
     - Disabled flag to pause a monitor without deleting it.
     - StrictSuccess flag to decide whether we strictly want 200-299 response status or anything &lt;500 works.
   * Table for storing the details of checks made by each monitor every 60 seconds.

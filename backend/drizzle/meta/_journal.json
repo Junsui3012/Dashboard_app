@@ -36,6 +36,13 @@
       "when": 1796286800910,
       "tag": "0004_shocking_redwing",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796292556394,
+      "tag": "0005_premium_jack_power",
+      "breakpoints": true
     }
   ]
 }
