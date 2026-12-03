@@ -39,15 +39,16 @@ monitorRouter.get("/:id", async (req, res) => {
 
 // adds new monitor for the organization
 monitorRouter.post("/", bodyUrlChecker, async (req, res) => {
-    const body = req.body ?? {}
+    const body = req.body
     const [new_monitor] = await db.insert(monitors)
         .values({
             orgId: res.locals.orgId,
             url: body.url,
-            disabled: body?.disabled,
-            intervalSec: body?.interval_seconds,
-            timeoutMs: body?.timeout_ms,
-            createdAt: body?.created_at,
+            disabled: body.disabled,
+            intervalSec: body.interval_seconds,
+            timeoutMs: body.timeout_ms,
+            createdAt: body.created_at,
+            strictSuccess: body.strictSuccess,
         })
         .returning()
 
@@ -71,7 +72,7 @@ monitorRouter.delete("/:id", async (req, res) => {
 
 // attempts to change the url within an organization
 monitorRouter.patch('/:id/new_url', bodyUrlChecker, async (req, res) => {
-    const body = req.body ?? {}
+    const body = req.body
     const id = req.params.id
     const updated = await db.update(monitors)
         .set({

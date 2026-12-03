@@ -15,8 +15,12 @@ Here we define the various test and edge cases to automate validation and proper
 - We have a suite for testing the `GET /` route operations.
   * Tests `GET /` that all monitors for that organization are returned.
 - We have a suite for testing the `POST /` route operations.
-  * Tests `POST /` if an organization can successfully and correctly register a new monitor.
-  * Tests 409 CONFLICT on `POST /` if the route throws when we try to add a new monitor with the same url in a single organization.
+  * Tests `POST /` if an organization can successfully and register a new valid URL.
+  * Tests `POST /` if an organization can successfully and register a new padded URL.
+  * Tests 409 CONFLICT on `POST /` whether the route throws when we try to add a new monitor with the same url in a single organization.
+  * Tests 400 BAD REQUEST on `POST /` whether the route throws when the URL is missing.
+  * Tests 400 BAD REQUEST on `POST /` whether the route throws when the URL is invalid.
+  * Tests 400 BAD REQUEST on `POST /` whether the route throws when the URL is embedded.
 - We have a suite for testing the `GET /:id` route operations.
   * Tests `GET /:id` if one particular monitor for the organization is returned and contains all relevant fields.
   * Tests 404 NOT FOUND when trying to `GET /:id` another organization's monitor.

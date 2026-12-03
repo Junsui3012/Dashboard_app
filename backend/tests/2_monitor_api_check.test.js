@@ -41,12 +41,32 @@ describe('The GET / monitor route', () => {
 
 })
 
-describe('The POST / monitor route', () => {
-    it('can register a new monitor', async (t) => {
+describe.only('The POST / monitor route', () => {
+    it('can register a new monitor with valid url', async (t) => {
         const db_before = await getMonitors()
 
         const new_monitor = {
             url: "https://youtube.com/",
+        }
+        const response = await api.post(base_url)
+            .send(new_monitor)
+            .expect(201)
+            .expect('content-type', /application\/json/)
+
+        const db_after = await getMonitors()
+        const db_record = await getMonitor(response.body.id)
+
+        assert.strictEqual(db_after.length, db_before.length + 1)
+        assert.deepStrictEqual(response.body, toJSON(db_record))
+
+        t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+    })
+
+    it('can register a new monitor with padded url', async (t) => {
+        const db_before = await getMonitors()
+
+        const new_monitor = {
+            url: "  https://youtube.com/\t\n",
         }
         const response = await api.post(base_url)
             .send(new_monitor)
@@ -70,6 +90,46 @@ describe('The POST / monitor route', () => {
         const response = await api.post(base_url)
             .send(data)
             .expect(409)
+            .expect('content-type', /application\/json/)
+
+        assert.strictEqual(response.body.status, 'error')
+        t.diagnostic(JSON.stringify(response.body))
+    })
+
+    it('throws when inserting without url', async (t) => {
+        const data = {}
+
+        const response = await api.post(base_url)
+            .send(data)
+            .expect(400)
+            .expect('content-type', /application\/json/)
+
+        assert.strictEqual(response.body.status, 'error')
+        t.diagnostic(JSON.stringify(response.body))
+    })
+
+    it('throws when inserting invalid url', async (t) => {
+        const data = {
+            url: "hello",
+        }
+
+        const response = await api.post(base_url)
+            .send(data)
+            .expect(400)
+            .expect('content-type', /application\/json/)
+
+        assert.strictEqual(response.body.status, 'error')
+        t.diagnostic(JSON.stringify(response.body))
+    })
+
+    it('throws when inserting embedded url', async (t) => {
+        const data = {
+            url: "https://youtube.com is cool",
+        }
+
+        const response = await api.post(base_url)
+            .send(data)
+            .expect(400)
             .expect('content-type', /application\/json/)
 
         assert.strictEqual(response.body.status, 'error')

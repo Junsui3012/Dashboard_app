@@ -1,4 +1,5 @@
 import { AppError } from "../utils/errors.js"
+import { validateUrl } from "../utils/validators.js"
 
 export const orgIdHandler = async (req, res, next) => {
     const orgId = process.env.ORG_ID
@@ -10,6 +11,7 @@ export const orgIdHandler = async (req, res, next) => {
 export const bodyUrlChecker = async (req, res, next) => {
     const body = req.body
 
-    if (!body?.url) throw new AppError(`Bad URL`, { status: 400, code: "INVALID_INPUT" })
+    if (!validateUrl(body.url)) throw new AppError(`Bad URL`, { status: 400, code: "INVALID_INPUT" })
+    body.url = body.url.toLowerCase().trim()
     next()
 }

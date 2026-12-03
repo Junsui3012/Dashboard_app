@@ -1,6 +1,7 @@
 import { pgTable, varchar, integer, timestamp, uuid, text, pgEnum, index, primaryKey, boolean, unique, uniqueIndex, smallint, check, char } from "drizzle-orm/pg-core"
 import { CHECK_STATUS, ERROR_TYPES } from "./enums.js"
 import { sql } from "drizzle-orm"
+import { validateUrl } from "../../utils/validators.js"
 
 export const check_status_enum = pgEnum("check_status_enum", CHECK_STATUS)
 export const error_type_enum = pgEnum("error_type_enum", ERROR_TYPES)
@@ -64,12 +65,14 @@ export const monitors = pgTable("monitors", {
     intervalSec: integer("interval_seconds").notNull().default(60),
     timeoutMs: integer("timeout_ms").notNull().default(10000),
     strictSuccess: boolean("strict_success").notNull().default(false),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull().defaultNow(),
 },
     (table) => [
         unique("monitors_org_id_url_unique").on(table.orgId, table.url),
-        check("interval_seconds_range_check", sql`${table.intervalSec} BETWEEN 60 AND 86400`),
-        check("timeout_ms_range_check", sql`${table.timeoutMs} BETWEEN 1000 AND 60000`),
-        check("timeout_lt_interval_check", sql`${table.timeoutMs} <= (${table.intervalSec} * 500)`),
+        check("monitors_url_format_check", sql`${table.url} ~* '^https?://[^\\s/?#@]+([/?#]\\S*)?$' AND char_length(${table.url}) <= 2048`),
+        check("monitors_interval_seconds_range_check", sql`${table.intervalSec} BETWEEN 60 AND 86400`),
+        check("monitors_timeout_ms_range_check", sql`${table.timeoutMs} BETWEEN 1000 AND 60000`),
+        check("monitors_timeout_lt_interval_check", sql`${table.timeoutMs} <= (${table.intervalSec} * 500)`),
     ]
 )
 
@@ -96,7 +99,7 @@ export const incidents = pgTable("incidents", {
     notes: text("notes"),
 },
     (table) => [
-        uniqueIndex("one_open_incident_per_monitor")
+        uniqueIndex("incidents_one_open_incident_per_monitor")
             .on(table.monitorId)
             .where(sql`${table.endedAt} IS NULL`),
     ]
