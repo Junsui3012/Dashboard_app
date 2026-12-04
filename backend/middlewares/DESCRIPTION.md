@@ -19,4 +19,4 @@ The middlewares that are to be used in our application is defined here.
 ## monitor_handlers.js
 - Handles the repeating as well as primary logic for the /api/monitors route.
 - `orgIdHandler` extracts the client's affiliated organization id. *currently uses the orgId stored in .env for developement purposes until auth and RBAC is implemented.
-- `bodyUrlChecker` checks if the body contains a valid url for routes that require the url field. *currently only checks if the url objects exists or not, will add the functionality to normalize the urls in the future so that 'http://example.com/' is the same as 'http://example.com'.
+- `bodyUrlChecker` checks if the body contains a valid url for routes that require the url field.

@@ -3,7 +3,7 @@ import reqLogger from "./middlewares/request_logger.js"
 import { db } from "./src/db/db.js"
 import { sql } from "drizzle-orm"
 import { errorHandler } from "./middlewares/error_handler.js"
-import backendRouter from "./src/routes/index.js"
+import backendRouter from "./src/routes/main.js"
 import { unknownEndpoint } from "./middlewares/unknown_endpoint.js"
 import { AppError } from "./utils/errors.js"
 

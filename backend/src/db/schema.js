@@ -73,6 +73,9 @@ export const monitors = pgTable("monitors", {
         check("monitors_interval_seconds_range_check", sql`${table.intervalSec} BETWEEN 60 AND 86400`),
         check("monitors_timeout_ms_range_check", sql`${table.timeoutMs} BETWEEN 1000 AND 60000`),
         check("monitors_timeout_lt_interval_check", sql`${table.timeoutMs} <= (${table.intervalSec} * 500)`),
+        index("monitors_currently_active_for_check_index")
+            .on(table.nextCheckAt)
+            .where(sql`${table.disabled} = false`),
     ]
 )
 

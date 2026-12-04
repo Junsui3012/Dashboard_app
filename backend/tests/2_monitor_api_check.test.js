@@ -21,10 +21,10 @@ beforeEach(async () => {
 
     [other_rec, main_rec] = await insertMonitors({
         orgId: arbitrary_org_id,
-        url: "https://example.com/",
+        url: "https://example.com",
     }, {
         orgId: process.env.ORG_ID,
-        url: "https://google.com/",
+        url: "https://google.com",
     })
 })
 
@@ -41,7 +41,7 @@ describe('The GET / monitor route', () => {
 
 })
 
-describe.only('The POST / monitor route', () => {
+describe('The POST / monitor route', () => {
     it('can register a new monitor with valid url', async (t) => {
         const db_before = await getMonitors()
 
@@ -92,8 +92,8 @@ describe.only('The POST / monitor route', () => {
             .expect(409)
             .expect('content-type', /application\/json/)
 
+        t.diagnostic(JSON.stringify(response.body, null, 2))
         assert.strictEqual(response.body.status, 'error')
-        t.diagnostic(JSON.stringify(response.body))
     })
 
     it('throws when inserting without url', async (t) => {
@@ -104,8 +104,8 @@ describe.only('The POST / monitor route', () => {
             .expect(400)
             .expect('content-type', /application\/json/)
 
-        assert.strictEqual(response.body.status, 'error')
         t.diagnostic(JSON.stringify(response.body))
+        assert.strictEqual(response.body.status, 'error')
     })
 
     it('throws when inserting invalid url', async (t) => {
@@ -118,8 +118,8 @@ describe.only('The POST / monitor route', () => {
             .expect(400)
             .expect('content-type', /application\/json/)
 
+        t.diagnostic(JSON.stringify(response.body, null, 2))
         assert.strictEqual(response.body.status, 'error')
-        t.diagnostic(JSON.stringify(response.body))
     })
 
     it('throws when inserting embedded url', async (t) => {
@@ -132,8 +132,8 @@ describe.only('The POST / monitor route', () => {
             .expect(400)
             .expect('content-type', /application\/json/)
 
-        assert.strictEqual(response.body.status, 'error')
         t.diagnostic(JSON.stringify(response.body))
+        assert.strictEqual(response.body.status, 'error')
     })
 })
 
@@ -186,7 +186,7 @@ describe('The DELETE /:id monitor route', () => {
 describe('The PATCH /:id/new_url monitor route', () => {
     it('can update existing monitors', async (t) => {
         const data = {
-            url: 'https://google.com/'
+            url: 'https://google.com'
         }
 
         const response = await api.patch(`${base_url}/${main_rec.id}/new_url`)

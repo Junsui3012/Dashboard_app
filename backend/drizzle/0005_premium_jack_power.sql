@@ -1,0 +1,1 @@
+CREATE INDEX "monitors_currently_active_for_check_index" ON "monitors" USING btree ("next_check_at") WHERE "monitors"."disabled" = false;
