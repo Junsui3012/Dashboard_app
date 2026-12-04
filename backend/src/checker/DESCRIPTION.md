@@ -9,6 +9,7 @@ Here, we define functions for outbound health checks against monitored targets a
 - When multiple underlying errors exist, the most actionable one is prioritized: http_error &gt; connection_refused &gt; timeout &gt; dns_failure &gt; other
 - Returned object structure:
   * `status`: 'ok' or 'bad' depending on the response.
+  * `startedAt`: the actual timestamp with tz which tells when probe was started.
   * `latency`: elapsed time in ms.
   * `httpStatus`/`httpStatusMessage`: when a response was received.
   * `errorType`: classifies the error based on our categories in enums.

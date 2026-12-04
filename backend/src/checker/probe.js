@@ -23,8 +23,23 @@ const extractErrors = (cause) => {
     return codes_messages
 }
 
+const discardBody = async (respose) => {
+    try {
+        await respose.body?.cancel()
+    }
+    catch {
+        // ignore: the status has already arrived
+    }
+}
+
 export const probe = async ({ url, timeoutMs = 10000, strictSuccess = false }) => {
-    if (!validateUrl(url)) throw new AppError('Provided Invalid URL to probe', { status: 400, code: "INVALID_INPUT" })
+    try {
+        url = validateUrl(url)
+    }
+    catch (err) {
+        throw new AppError('Provided Invalid URL to probe', { status: 400, code: "INVALID_INPUT" })
+    }
+    const startedAt = new Date()
     const started = performance.now()
     try {
         const response = await fetch(url, {
@@ -34,17 +49,19 @@ export const probe = async ({ url, timeoutMs = 10000, strictSuccess = false }) =
 
         const latency = Math.round(performance.now() - started)
 
-        await response.body?.cancel() // Skips waiting for the body object
+        await discardBody(response) // Skips waiting for the body object
 
         const isUp = strictSuccess ? response.ok : response.status < 500
         if (isUp) return {
             status: "ok",
+            startedAt,
             latency,
             httpStatus: response.status,
             httpStatusMessage: response.statusText,
         }
         return {
             status: "bad",
+            startedAt,
             latency,
             errorType: "http_error",
             errorCode: `HTTP_${(response.status / 100) | 0}XX`,
@@ -77,6 +94,7 @@ export const probe = async ({ url, timeoutMs = 10000, strictSuccess = false }) =
 
         return {
             status: "bad",
+            startedAt,
             latency,
             errorType,
             errorCode,

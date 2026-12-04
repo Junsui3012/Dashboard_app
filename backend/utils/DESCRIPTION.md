@@ -30,3 +30,7 @@ The helper functions and other objects that help us reuse same logic in multiple
 - `getChain` gets the trail that the series of errors caused, from the one that triggered the first error to the latest uppermost level.
 - `classifyAsInternalError`, `classifyAsPgError`, `classifyAsHttpError` are all used to return the required error object to be sent to client if the error falls into that category.
 - `classfiers` is the list of all the classifiers to be exported outside to the error handler.
+
+## validators.js
+- This file contains utility functions and methods for performing general validation checks throughout our codebase.
+- `validateUrl` checks if the url is provided as string, is within size, adds protocol if missing, rejects invalid protocols or hostnames with credentials. Uses tldts library to check if the TLD is valid or not, we don't know yet if the domain actually exists or not. Finally, we clean the pathname and return it. If any error is encountered anywhere, the catch block triggers an AppError. *currently doesn't allow users to add any ip based monitors, might create a separate dedicated function. Also might consider removing aggressive normalization from URLs and including query params for API keys and maybe lock these features behind a paywall, lol.
