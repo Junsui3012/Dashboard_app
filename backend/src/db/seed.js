@@ -1,13 +1,15 @@
 import { db } from "./db.js"
-import { orgs, perms, roles } from "./schema.js"
+import { monitors, orgs, perms, roles } from "./schema.js"
 import { cout } from "../../utils/logger.js"
 import { ENV_TYPE } from "../../config/env_vars.js"
 import { arbitrary_org_id } from "../../utils/test_utils.js"
 
+const org_id = process.env.ORG_ID
+
 export async function initial_seeding() {
     await db.insert(orgs)
         .values([
-            { id: process.env.ORG_ID, name: "First Org", },
+            { id: org_id, name: "First Org", },
         ])
 
     if (ENV_TYPE === 'test') await db.insert(orgs)
@@ -37,4 +39,22 @@ export async function initial_seeding() {
     cout("Inserted primary values in db")
 }
 
-// initial_seeding()
+export async function monitors_seeding() {
+    await db.insert(monitors)
+        .values([
+            { orgId: org_id, url: 'https://google.com' },
+            { orgId: org_id, url: 'https://youtube.com', disabled: true },
+            { orgId: org_id, url: 'https://roblox.com', intervalSec: 300 },
+            { orgId: org_id, url: 'https://reddit.com', timeoutMs: 20 },
+            { orgId: org_id, url: 'https://x.com', timeoutMs: 30, intervalSec: 300, strictSuccess: true },
+        ])
+
+    if (ENV_TYPE === 'test') {
+        await db.insert(monitors)
+            .values([
+                { orgId: arbitrary_org_id, url: 'https://google.com' },
+                { orgId: arbitrary_org_id, url: 'https://youtube.com', intervalSec: 200 },
+                { orgId: arbitrary_org_id, url: 'https://roblox.com', disabled: true },
+            ])
+    }
+}
