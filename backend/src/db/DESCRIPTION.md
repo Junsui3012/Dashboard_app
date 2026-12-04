@@ -50,7 +50,8 @@ All database related definitions and configurations live here.
 
 ## seed.js
 - This is used to put dummy data in the database.
-- Exports only one async function that puts in the dummy data in:
+- Exports an async function that puts in dummy data for:
   * organizations
   * roles
   * permissions
+- Exports an async function that puts in dummy data for monitors.

@@ -13,8 +13,8 @@ export const claimDueMonitors = async (batch = 5) => {
         )
         UPDATE monitors AS m
         SET next_check_at = now() 
-            + (interval '1 second' * m.interval_sec)
-            + (interval '1 second' * (random() * 2 - 1) * 0.05 * m.interval_sec)
+            + (interval '1 second' * m.interval_seconds)
+            + (interval '1 second' * (random() * 2 - 1) * 0.05 * m.interval_seconds)
         FROM due WHERE due.id = m.id
         RETURNING m.id, m.url, 
             m.timeout_ms AS "timeoutMs", 

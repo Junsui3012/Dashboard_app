@@ -44,17 +44,18 @@ export async function monitors_seeding() {
         .values([
             { orgId: org_id, url: 'https://google.com' },
             { orgId: org_id, url: 'https://youtube.com', disabled: true },
-            { orgId: org_id, url: 'https://roblox.com', intervalSec: 300 },
-            { orgId: org_id, url: 'https://reddit.com', timeoutMs: 20 },
-            { orgId: org_id, url: 'https://x.com', timeoutMs: 30, intervalSec: 300, strictSuccess: true },
+            { orgId: org_id, url: 'https://badssl.com', intervalSec: 300 },
+            { orgId: org_id, url: 'https://www.speedtest.net', timeoutMs: 20000 },
+            { orgId: org_id, url: 'https://httpbin.org/status/400', timeoutMs: 30000, intervalSec: 300, strictSuccess: true },
+            { orgId: org_id, url: 'https://httpbin.org/status/500', strictSuccess: false },
         ])
 
     if (ENV_TYPE === 'test') {
         await db.insert(monitors)
             .values([
-                { orgId: arbitrary_org_id, url: 'https://google.com' },
-                { orgId: arbitrary_org_id, url: 'https://youtube.com', intervalSec: 200 },
-                { orgId: arbitrary_org_id, url: 'https://roblox.com', disabled: true },
+                { orgId: arbitrary_org_id, url: 'https://nonexistent.example.invalid', intervalSec: 200 },
+                { orgId: arbitrary_org_id, url: 'https://httpbin.org/status/400' },
+                { orgId: arbitrary_org_id, url: 'https://httpbin.org/status/500', strictSuccess: true },
             ])
     }
 }
