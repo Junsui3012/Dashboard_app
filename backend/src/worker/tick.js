@@ -37,43 +37,44 @@ const toCheckRow = (monitor, checkObj) => {
 
 // Main function to actually probe and store checks.
 export const runTick = async () => {
-    try {
-        const start = performance.now()
-        const monitors = await claimDueMonitors()
+    const start = performance.now()
+    const monitors = await claimDueMonitors()
 
-        const settled = await Promise.allSettled(monitors.rows.map(async (monitor) => {
-            const result = await safeProbe({
-                url: monitor.url,
-                timeoutMs: monitor.timeoutMs,
-                strictSuccess: monitor.strictSuccess,
-            })
-            return result ? toCheckRow(monitor, result) : null
-        }))
+    const settled = await Promise.allSettled(monitors.rows.map(async (monitor) => {
+        const result = await safeProbe({
+            url: monitor.url,
+            timeoutMs: monitor.timeoutMs,
+            strictSuccess: monitor.strictSuccess,
+        })
+        return result ? toCheckRow(monitor, result) : null
+    }))
 
-        const rows = settled
-            .filter(r => r.status === 'fulfilled' && r.value)
-            .map(r => r.value)
+    const rows = settled
+        .filter(r => r.status === 'fulfilled' && r.value)
+        .map(r => r.value)
 
-        settled.filter(r => r.status === 'rejected')
-            .forEach(r => {
-                cerr(r.reason)
-            })
+    settled.filter(r => r.status === 'rejected')
+        .forEach(r => {
+            cerr(r.reason)
+        })
 
-        const insertResult = await insertChecks(rows)
-        const timeTaken = performance.now() - start
-
-        return {
-            claimed: monitors.rows.length,
-            timeTaken,
-            fulfilled: settled.reduce((agg, r) => r.status === 'fulfilled' ? agg + 1 : agg, 0),
-            rejected: settled.reduce((agg, r) => r.status === 'rejected' ? agg + 1 : agg, 0),
-            ok: insertResult.reduce((agg, r) => r.status === 'ok' ? agg + 1 : agg, 0),
-            bad: insertResult.reduce((agg, r) => r.status === 'bad' ? agg + 1 : agg, 0),
-            inserted: insertResult,
-        }
-    }
+    let insertResult
+    try { insertResult = await insertChecks(rows) }
     catch (err) {
-        cerr("Tick failed: ", JSON.stringify(getChain(err), null, 2))
-        return null
+        cerr(`Tick lost ${rows.length} checks.`)
+        cerr(JSON.stringify(getChain(err), null, 2))
+        throw err
+    }
+
+    const timeTaken = performance.now() - start
+
+    return {
+        claimed: monitors.rows.length,
+        timeTaken,
+        fulfilled: settled.reduce((agg, r) => r.status === 'fulfilled' ? agg + 1 : agg, 0),
+        rejected: settled.reduce((agg, r) => r.status === 'rejected' ? agg + 1 : agg, 0),
+        ok: insertResult.reduce((agg, r) => r.status === 'ok' ? agg + 1 : agg, 0),
+        bad: insertResult.reduce((agg, r) => r.status === 'bad' ? agg + 1 : agg, 0),
+        inserted: insertResult,
     }
 }

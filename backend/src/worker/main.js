@@ -3,8 +3,7 @@ import { cerr, cout } from "../../utils/logger.js"
 import { runTick } from "./tick.js"
 import { setTimeout as sleep } from 'timers/promises'
 
-const loopIntervalMs = 30_000
-export const loopStopController = new AbortController()
+const loopIntervalMs = 1_000
 
 export const mainLoop = async (signal) => {
     let nextLoop = Date.now()
@@ -13,7 +12,7 @@ export const mainLoop = async (signal) => {
     while (!signal.aborted) {
         try {
             const tickResult = await runTick()
-            cout("Loop cycle complete: ", JSON.stringify(tickResult, null, 2))
+            if (tickResult.claimed > 0) cout("Loop cycle complete: ", JSON.stringify(tickResult, null, 2))
             failures = 0
         }
         catch (err) {
@@ -36,10 +35,9 @@ export const mainLoop = async (signal) => {
             await sleep(delay, undefined, { signal })
         }
         catch (err) {
-            cerr("Loop finished: ", getChain(err))
+            cerr("Tick loop ended: ", getChain(err))
+            if (signal.aborted) break
             throw err
         }
     }
 }
-
-await mainLoop(loopStopController.signal)
