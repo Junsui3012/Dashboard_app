@@ -6,6 +6,13 @@ export const insertChecks = async (rows) => {
 
     rows.sort((a, b) => a.monitorId < b.monitorId ? -1 : 1)
 
-    const db_response = await db.insert(checks).values(rows).returning()
+    const db_response = await db
+        .insert(checks)
+        .values(rows)
+        .returning({
+            monitorId: checks.monitorId,
+            status: checks.status,
+            checkedAt: checks.checkedAt,
+        })
     return db_response
 }
