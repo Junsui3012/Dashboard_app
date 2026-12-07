@@ -1,8 +1,9 @@
+import { MAX_WORKERS } from "../../config/worker_config.js"
 import { getChain } from "../../utils/errors.js"
 import { cerr, cout } from "../../utils/logger.js"
 import { mainLoop } from "./main.js"
 
-const workers = 2
+const workers = MAX_WORKERS
 let stopping = false
 
 const controllers = Array.from({ length: workers }, () => new AbortController())

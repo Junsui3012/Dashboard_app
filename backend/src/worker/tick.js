@@ -1,3 +1,4 @@
+import { MAX_INFLIGHTS } from "../../config/worker_config.js"
 import { AppError, getChain } from "../../utils/errors.js"
 import { cerr } from "../../utils/logger.js"
 import { probe } from "../checker/probe.js"
@@ -36,6 +37,9 @@ const toCheckRow = (monitor, checkObj) => {
 }
 
 // Main function to actually probe and store checks.
+/**
+ * @deprecated Use `createRunner()` instead.
+ */
 export const runTick = async () => {
     const start = performance.now()
     const monitors = await claimDueMonitors()
@@ -77,4 +81,122 @@ export const runTick = async () => {
         bad: insertResult.reduce((agg, r) => r.status === 'bad' ? agg + 1 : agg, 0),
         inserted: insertResult,
     }
+}
+
+// New runner object that dynamically adjusts the batch size to start probing.
+// Each probe doesn't stop the execution of the code until the url responds. When it gets it's
+// status, it simply pushes it to a buffer that can be put in database on next iteration.
+// Flush doesn't wait for the running probes to finish, instead it picks up what has already
+// finished and inserts into the database.
+// Each tick claims a number of monitors that is within the range of current running probes
+// and the maximum. It starts those probes and each tick waits for the completed rows to be inserted.
+// A drain function which waits for all existing probes to finish before inserting, useful for
+// errors and shutdowns.
+export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe } = {}) => {
+    const inFlight = new Set() // Stores in flight probes so that we aren't waiting for the url to respond.
+    let buffer = [] // Stores the rows returned by probes.
+    let lags = [] // Stores the time difference between the scheduled time and the actual start time.
+
+    // This function takes the monitor to run and starts it, puts it in the in flight tracker
+    // and attaches a self removal on completion. This allows us to quickly start the next monitor
+    // without waiting for the last one to finish.
+    const launchProbe = (monitor) => {
+        const task = (async () => {
+            const result = await probeFn({
+                url: monitor.url,
+                timeoutMs: monitor.timeoutMs,
+                strictSuccess: monitor.strictSuccess,
+            })
+            if (!result) return
+            buffer.push(toCheckRow(monitor, result))
+            lags.push(result.startedAt.getTime() - (new Date(monitor.dueAt)).getTime())
+            // lags.push(result.startedAt.getTime() - monitor.dueAt.getTime())
+        })().finally(() => inFlight.delete(task))
+        inFlight.add(task)
+    }
+
+    // Flushes the current buffered rows into the database or returns error on failure.
+    // It doesn't clear the array after getting the rows, instead, it just takes the
+    // reference of the old arrays and assigns a new memory location to the global variables.
+    // If we cleared, we would empty the rows we were supposed to store since it would be
+    // in-place, creating a new copy would be O(n) time but reassigning is O(1) and it
+    // doesn't break anything for us so we do it that way.
+    const flushBuffer = async () => {
+        if (buffer.length === 0) return { count: 0 }
+        const rows = buffer; buffer = []
+        const l = lags; lags = []
+        let dbInsert
+        try {
+            dbInsert = await insertChecks(rows)
+        }
+        catch (err) {
+            cerr(`Rows insert failed: Lost ${rows.length} checks.`)
+            cerr(JSON.stringify(getChain(err), null, 2))
+            throw err
+        }
+        let avg = 0, max = 0
+        for (const lag of l) {
+            avg += lag
+            max = lag > max ? lag : max
+        }
+        avg = Math.round(avg / l.length)
+        return {
+            count: rows.length,
+            ok: (rows.filter(row => row.status === 'ok')).length,
+            bad: (rows.filter(row => row.status === 'bad')).length,
+            rows: dbInsert,
+            avgLagMs: avg,
+            maxLagMs: max,
+        }
+    }
+
+    // Performs a single batch insertion of probes when called and flushes all
+    // results produced by previously completed probes.
+    const tick = async () => {
+        const tickStart = performance.now()
+        const requested = maxInFlights - inFlight.size
+        let claimed = 0
+        if (requested > 0) {
+            const { rows, rowCount } = await claimDueMonitors(requested)
+            rows.forEach(launchProbe)
+            claimed = rowCount
+        }
+        const flushResult = await flushBuffer()
+        const timeTakenMs = Math.round(performance.now() - tickStart)
+        return {
+            requested,
+            timeTakenMs,
+            claimed,
+            flushed: flushResult.count,
+            details: {
+                ok: flushResult.count ? flushResult.ok : 0,
+                bad: flushResult.count ? flushResult.bad : 0,
+                rows: flushResult.count ? flushResult.rows : [],
+            },
+            avgLagMs: flushResult.avgLagMs ?? undefined,
+            maxLagMs: flushResult.maxLagMs ?? undefined,
+        }
+    }
+
+    // Waits for all existing processes to finish and flushes the results.
+    const drain = async () => {
+        const drainStart = performance.now()
+        await Promise.allSettled([...inFlight])
+        const flushResult = await flushBuffer()
+        const timeTakenMs = Math.round(performance.now() - drainStart)
+        return {
+            timeTakenMs,
+            flushed: flushResult.count,
+            details: {
+                ok: flushResult.count ? flushResult.ok : 0,
+                bad: flushResult.count ? flushResult.bad : 0,
+                rows: flushResult.count ? flushResult.rows : [],
+            },
+            avgLagMs: flushResult.avgLagMs ?? undefined,
+            maxLagMs: flushResult.maxLagMs ?? undefined,
+        }
+    }
+
+    // Only these two functions need to be used outside of the runner.
+    return { tick, drain }
 }

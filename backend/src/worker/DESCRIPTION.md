@@ -3,16 +3,25 @@ Here, the background processes for checks are defined.
 
 ## tick.js
 - This file contains the logic for actions in a singular tick.
-- The process goes:
+- `safeProbe` allows us to probe without risk of error crashing our worker with an error, in case of error, it simply returns null and the worker can continue working.
+- `toCheckRow` converts the monitor and the result from the probe into a row that can be stored in the database.
+- **Deprecated:**  `runTick` process goes:
   1. Start performance timer.
   2. Claim monitors.
-  3. a. Start Probes.<br>
+  3. a. Start Probes.<br/>
      b. Store insert promise.
   4. Wait for all promises to be resolved or rejected.
   5. Insert all fulfilled rows in the database.
   6. Stop performance timer.
   7. Return the summary of the tick on success.
   8. On error, log it and return null.
+- `createRunner` creates a runner object that gives the functions to run a tick or drain.
+  * Created as an improvement of runTick, this starts each probe for monitors but instead of waiting for the slowest probe to finish before inserting, it simply schedules claimed monitors, this doesn't necessarily insert new rows every tick. It claims at most `MAX_FLIGHTS` number of monitors at a time and then launches them without waiting. The probes can insert their results at their own pace and we have a separate function which flushes the already completed results into the database.
+  * Tracks the current in flight requests in `inFlights`, completed probe results in `buffer` and the time lags between the probe start and scheduled time in `lags`.
+  * `launchProbe` is the function which starts a new probe for the passed monitor, puts the started task in the tracker and attaches a self removal listener once the task is complete and row has been buffered.
+  * `flushBuffer` is the function which looks at the buffer and if records are present, inserts into the database.
+  * `tick` is the main function which calculates the number of due monitors to claim so that it doesn't exceed the cap on the number of concurrent probes. It launches each claimed monitor's probe and flushes the completed results. Returns an object to log the tick details.
+  * `drain` is the fallback function when we want to finish all the remaining probes and insert the buffered rows.
 
 ## main.js
 - This file contains the logic for running the main loop which repeatedly runs ticks at fixed intervals.

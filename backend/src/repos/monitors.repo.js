@@ -4,7 +4,7 @@ import { db } from "../db/db.js"
 export const claimDueMonitors = async (batch = 5) => {
     const db_response = await db.execute(sql`
         WITH due AS MATERIALIZED(
-            SELECT id FROM monitors
+            SELECT id, next_check_at AS due_at FROM monitors
             WHERE next_check_at <= now()
                 AND disabled = false
             ORDER BY next_check_at ASC
@@ -18,7 +18,8 @@ export const claimDueMonitors = async (batch = 5) => {
         FROM due WHERE due.id = m.id
         RETURNING m.id, m.url, 
             m.timeout_ms AS "timeoutMs", 
-            m.strict_success AS "strictSuccess"
+            m.strict_success AS "strictSuccess",
+            due.due_at AS "dueAt"
         `)
 
     return db_response
