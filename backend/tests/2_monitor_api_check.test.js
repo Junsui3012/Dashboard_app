@@ -2,7 +2,7 @@ import supertest from "supertest"
 import assert from "node:assert"
 import { describe, it, beforeEach, after } from "node:test"
 import { initial_seeding } from "../src/db/seed.js"
-import { arbitrary_org_id, clearTable, deleteMonitor, getMonitor, getMonitors, insertMonitors, tables } from "../utils/test_utils.js"
+import { arbitrary_org_id, deleteMonitor, getMonitor, getMonitors, insertMonitors, tables, truncateTables } from "../utils/test_utils.js"
 import app from "../app.js"
 import { db } from "../src/db/db.js"
 
@@ -13,9 +13,7 @@ const toJSON = (rec) => JSON.parse(JSON.stringify(rec))
 let other_rec, main_rec
 
 beforeEach(async () => {
-    for (const table of tables) {
-        await clearTable(table)
-    }
+    await truncateTables()
 
     await initial_seeding();
 
