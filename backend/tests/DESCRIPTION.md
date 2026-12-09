@@ -65,3 +65,20 @@ Here we define the various test and edge cases to automate validation and proper
   * Tests whether probe returns 'bad' when connection socket gets destroyed mid request with 'other' errorType.
   * Tests whether probe returns 'bad' when response header is too large with 'other' errorType.
 - We close the global http server so our tests can move forward.
+
+## 4_worker.test.js
+- Tests the worker functions, namely the runner's ticks and drain as well as the main loop behaviour.
+- Before we begin any tests, we initialize our `toJSON` for logging, `probeRes` for skipping URL fetching and simply returning a sample result object and `createLock` in order to make stopping points in the loops for the async behavior.
+- We also create a before function to wipe the entire database once and then insert two sample monitors to test, we do this only once and for every subsequent test, we simply set the `next_check_at` time back to now instead of deleting and inserting over and over.
+- We have a suite for testing every monitor's tick process.
+  * First initialize a runner object with a mock probe function.
+  * Tests whether a flush produces no more than 1 row per monitor.
+  * Tests whether a tick skips monitors that are already claimed.
+- We have a suite for testing individual monitor behaviour in special situations.
+  * Tests whether a runner never claims monitors above it's limit of concurrent in-flight requests by locking the mock probe and running two ticks simultaneously and making sure nothing is claimed or requested on the second tick.
+  * Tests whether fast completed checks are written in the database without waiting for all claimed monitors to finish.
+  * Tests whether failed inserts into the database are caught.
+- We have a suite for testing the main loop behaviour.
+  * Firstly inserts the removed monitors from last test.
+  * Tests whether the loop flushes in-flight requests after aborting even while some requests are still in-flight. Uses a number of retires to mock a running and waiting loop until it actually picks up a monitor to test.
+  * Tests whether a loop is able to persist even if a tick crashes mid execution and if it increases the time of waiting after each failure.
