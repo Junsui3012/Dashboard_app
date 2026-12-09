@@ -1,24 +1,26 @@
+import { LOOP_INTERVAL_MS } from "../../config/worker_config.js"
 import { getChain } from "../../utils/errors.js"
 import { cerr, cout } from "../../utils/logger.js"
-import { runTick } from "./tick.js"
+import { createRunner } from "./tick.js"
 import { setTimeout as sleep } from 'timers/promises'
 
-const loopIntervalMs = 30_000
-export const loopStopController = new AbortController()
+const loopIntervalMs = LOOP_INTERVAL_MS
 
-export const mainLoop = async (signal) => {
+export const mainLoop = async (signal, runner = createRunner()) => {
     let nextLoop = Date.now()
     let failures = 0
 
     while (!signal.aborted) {
         try {
-            const tickResult = await runTick()
-            cout("Loop cycle complete: ", JSON.stringify(tickResult, null, 2))
+            const tickResult = await runner.tick()
+            if (tickResult.claimed > 0 || tickResult.flushed > 0) {
+                cout("Tick: ", JSON.stringify(tickResult, null, 2))
+            }
             failures = 0
         }
         catch (err) {
             failures++
-            cerr("Loop cycle failed: ", getChain(err))
+            cerr("Tick failed: ", JSON.stringify(getChain(err), null, 2))
         }
 
         nextLoop += loopIntervalMs
@@ -36,10 +38,11 @@ export const mainLoop = async (signal) => {
             await sleep(delay, undefined, { signal })
         }
         catch (err) {
-            cerr("Loop finished: ", getChain(err))
+            cerr("Tick loop ended: ", getChain(err))
+            if (signal.aborted) break
             throw err
         }
     }
+    const drained = await runner.drain()
+    cout("Drained pending: ", JSON.stringify(drained, null, 2))
 }
-
-await mainLoop(loopStopController.signal)
