@@ -35,6 +35,6 @@ Here, the background processes for checks are defined.
 ## index.js
 - This file contains the main executable logic for running multiple workers and handling graceful shutdown and restart when a worker fails.
 - `controllers` array creates `workers` number of `AbortController` objects for each worker\(main loop\).
-- `workerShutdown` simply waits for the `'SIGINT'` or `'SIGTERM'` signal to arrive and aborts each controller one by one such that no ongoing worker that is writing to the database or pinging is killed in between and only shutdown when all processes are complete.
+- `workerShutdown` simply waits for the `'SIGINT'` or `'SIGTERM'` signal to arrive and aborts each controller one by one such that no ongoing worker that is writing to the database or pinging is killed in between and only shutdown when all processes are complete and closes the database.
 - `runWorker` is a function that simply assigns an id to each running worker based on the index of the created array. We log each crashed worker separately instead of waiting for all other workers to crash before logging.
 - The lower most `await Promise.allSettled(...)` block starts the workers and passes the abort controllers from the `controllers` array along with the index as id.
