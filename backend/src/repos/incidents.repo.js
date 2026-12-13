@@ -3,7 +3,7 @@ import { db } from "../db/db.js"
 import { checks, incidents } from "../db/schema.js"
 import { MIN_BAD_CHECKS_TO_OPEN_INCIDENT, MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT } from "../../config/worker_config.js"
 
-export const openIncident = async (row, tx = db) => {
+export const startIncident = async (row, tx = db) => {
     const recentChecksCte = tx
         .$with('recent_checks')
         .as(tx
@@ -56,7 +56,7 @@ export const openIncident = async (row, tx = db) => {
     return db_response[0]?.id ?? null
 }
 
-export const closeIncident = async (monitor_id, endTime, tx = db) => {
+export const endIncident = async (monitor_id, endTime, tx = db) => {
     const latestCheckCte = tx
         .$with('recent_checks')
         .as(tx

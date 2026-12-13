@@ -108,7 +108,7 @@ erDiagram
 ```mermaid
 erDiagram
     Monitors ||--o{ Checks : of
-    Monitors ||--o{ Incidents : recorded
+    Incidents }o--|| Monitors : recorded
     Organizations ||--o{ Monitors: has_assigned
     Organizations ||--o{ Membership: has
     Users ||--o{ Membership: works_for
@@ -116,6 +116,7 @@ erDiagram
     Roles ||--o{ Role_Permissions: grants
     Permissions ||--o{ Role_Permissions: defined_for
     Users ||--|{ Refresh_Tokens: has_sessions
+    Monitors ||--o| Incidents: has_open
     Checks {
         uuid monitor_id FK, PK "composite PK"
         timestamptz checked_at PK "composite PK, partitioned monthly/weekly"
@@ -136,6 +137,7 @@ erDiagram
         integer interval_seconds "default 60, min 60"
         integer timeout_ms "default 10000, min 1000"
         boolean strict_success "default false"
+        uuid open_incident_id FK "nullable"
     }
     Incidents {
         uuid id PK

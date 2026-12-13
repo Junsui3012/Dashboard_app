@@ -20,5 +20,5 @@ Here, functions to communicate with the db are defined.
 
 ## incidents.repo.js
 - This file is used to provide functions for interacting with the incidents database.
-- `openIncident` is the function used to check whether the latest `MIN_BAD_CHECKS_TO_OPEN_INCIDENT` checks are bad, and open an incident if one is not open already in one large atomic cte.
-- `closeIncident` is the function used to check whether the latest `MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT` checks are good, and only update if there is currently an incident open.
+- `startIncident` is the function used to check whether the latest `MIN_BAD_CHECKS_TO_OPEN_INCIDENT` checks are bad, and open an incident if one is not open already in one large atomic cte.
+- `endIncident` is the function used to check whether the latest `MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT` checks are good, and only update if there is currently an incident open.
