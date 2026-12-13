@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm"
 import { db } from "../db/db.js"
 
-export const claimDueMonitors = async (batch = 5) => {
-    const db_response = await db.execute(sql`
+export const claimDueMonitors = async (batch = 5, tx = db) => {
+    const db_response = await tx.execute(sql`
         WITH due AS MATERIALIZED(
             SELECT id, next_check_at AS due_at FROM monitors
             WHERE next_check_at <= now()
