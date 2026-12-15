@@ -2,7 +2,9 @@ import { MAX_INFLIGHTS } from "../../config/worker_config.js"
 import { AppError, getChain } from "../../utils/errors.js"
 import { cerr } from "../../utils/logger.js"
 import { probe } from "../checker/probe.js"
+import { db } from "../db/db.js"
 import { insertChecks } from "../repos/checks.repo.js"
+import { endIncidents, startIncidents } from "../repos/incidents.repo.js"
 import { claimDueMonitors } from "../repos/monitors.repo.js"
 
 // Probes without the risk of throwing and crashing the entire program.
@@ -96,6 +98,8 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
     const inFlight = new Set() // Stores in flight probes so that we aren't waiting for the url to respond.
     let buffer = [] // Stores the rows returned by probes.
     let lags = [] // Stores the time difference between the scheduled time and the actual start time.
+    let toStartIncidents = [] // stores rows for which we have to start the incident.
+    let toEndIncidents = [] // stores rows for which we have to end the incident.
 
     // This function takes the monitor to run and starts it, puts it in the in flight tracker
     // and attaches a self removal on completion. This allows us to quickly start the next monitor
@@ -108,9 +112,24 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
                 strictSuccess: monitor.strictSuccess,
             })
             if (!result) return
-            buffer.push(toCheckRow(monitor, result))
+            const checkRow = toCheckRow(monitor, result)
+            buffer.push(checkRow)
+            if (monitor.openIncidentId === null && result.status === 'bad') {
+                toStartIncidents.push({
+                    monitorId: checkRow.monitorId,
+                    checkedAt: checkRow.checkedAt,
+                    errorType: checkRow.errorType,
+                    httpStatus: checkRow.httpStatus,
+                    errorMessage: checkRow.errorMessage,
+                })
+            }
+            else if (monitor.openIncidentId !== null && result.status === 'ok') {
+                toEndIncidents.push({
+                    incidentId: monitor.openIncidentId,
+                    checkedAt: checkRow.checkedAt,
+                })
+            }
             lags.push(result.startedAt.getTime() - (new Date(monitor.dueAt)).getTime())
-            // lags.push(result.startedAt.getTime() - monitor.dueAt.getTime())
         })().finally(() => inFlight.delete(task))
         inFlight.add(task)
     }
@@ -124,10 +143,29 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
     const flushBuffer = async () => {
         if (buffer.length === 0) return { count: 0 }
         const rows = buffer; buffer = []
+        const toStartIncidentRows = toStartIncidents; toStartIncidents = []
+        const toEndIncidentRows = toEndIncidents; toEndIncidents = []
         const l = lags; lags = []
-        let dbInsert
+        let transactionResult
         try {
-            dbInsert = await insertChecks(rows)
+            transactionResult = await db.transaction(async (tx) => {
+                const checksInserted = await insertChecks(rows, tx)
+
+                const startedIncidentsFor = await startIncidents(toStartIncidentRows, tx)
+                const endedIncidentsFor = await endIncidents(toEndIncidentRows, tx)
+
+                return {
+                    okChecks: (checksInserted.filter(row => row.status === 'ok')).length,
+                    badChecks: (checksInserted.filter(row => row.status === 'bad')).length,
+                    startedIncidents: startedIncidentsFor.length,
+                    endedIncidents: endedIncidentsFor.length,
+                    details: {
+                        checksInserted,
+                        startedIncidentsFor,
+                        endedIncidentsFor,
+                    }
+                }
+            })
         }
         catch (err) {
             cerr(`Rows insert failed: Lost ${rows.length} checks.`)
@@ -142,9 +180,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
         avg = Math.round(avg / l.length)
         return {
             count: rows.length,
-            ok: (rows.filter(row => row.status === 'ok')).length,
-            bad: (rows.filter(row => row.status === 'bad')).length,
-            rows: dbInsert,
+            transactionResult,
             avgLagMs: avg,
             maxLagMs: max,
         }
@@ -168,11 +204,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
             timeTakenMs,
             claimed,
             flushed: flushResult.count,
-            details: {
-                ok: flushResult.count ? flushResult.ok : 0,
-                bad: flushResult.count ? flushResult.bad : 0,
-                rows: flushResult.count ? flushResult.rows : [],
-            },
+            details: flushResult.transactionResult,
             avgLagMs: flushResult.avgLagMs ?? undefined,
             maxLagMs: flushResult.maxLagMs ?? undefined,
         }
@@ -187,11 +219,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
         return {
             timeTakenMs,
             flushed: flushResult.count,
-            details: {
-                ok: flushResult.count ? flushResult.ok : 0,
-                bad: flushResult.count ? flushResult.bad : 0,
-                rows: flushResult.count ? flushResult.rows : [],
-            },
+            details: flushResult.transactionResult,
             avgLagMs: flushResult.avgLagMs ?? undefined,
             maxLagMs: flushResult.maxLagMs ?? undefined,
         }
