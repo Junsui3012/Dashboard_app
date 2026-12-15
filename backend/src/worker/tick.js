@@ -146,31 +146,38 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
         const toStartIncidentRows = toStartIncidents; toStartIncidents = []
         const toEndIncidentRows = toEndIncidents; toEndIncidents = []
         const l = lags; lags = []
-        let transactionResult
+        let checksInserted
         try {
-            transactionResult = await db.transaction(async (tx) => {
-                const checksInserted = await insertChecks(rows, tx)
-
-                const startedIncidentsFor = await startIncidents(toStartIncidentRows, tx)
-                const endedIncidentsFor = await endIncidents(toEndIncidentRows, tx)
-
-                return {
-                    okChecks: (checksInserted.filter(row => row.status === 'ok')).length,
-                    badChecks: (checksInserted.filter(row => row.status === 'bad')).length,
-                    startedIncidents: startedIncidentsFor.length,
-                    endedIncidents: endedIncidentsFor.length,
-                    details: {
-                        checksInserted,
-                        startedIncidentsFor,
-                        endedIncidentsFor,
-                    }
-                }
-            })
+            checksInserted = await insertChecks(rows, db)
         }
         catch (err) {
             cerr(`Rows insert failed: Lost ${rows.length} checks.`)
             cerr(JSON.stringify(getChain(err), null, 2))
             throw err
+        }
+
+        let startedIncidentsFor = [], endedIncidentsFor = []
+        try {
+            await db.transaction(async (tx) => {
+                startedIncidentsFor = await startIncidents(toStartIncidentRows, tx)
+                endedIncidentsFor = await endIncidents(toEndIncidentRows, tx)
+            })
+        }
+        catch (err) {
+            cerr(`Incidents update failed: ${toStartIncidentRows.length} starts, ${toEndIncidentRows.length} ends retired on the next check.`)
+            cerr(JSON.stringify(getChain(err), null, 2))
+        }
+
+        const result = {
+            okChecks: (checksInserted.filter(row => row.status === 'ok')).length,
+            badChecks: (checksInserted.filter(row => row.status === 'bad')).length,
+            startedIncidents: startedIncidentsFor.length,
+            endedIncidents: endedIncidentsFor.length,
+            details: {
+                checksInserted,
+                startedIncidentsFor,
+                endedIncidentsFor,
+            }
         }
         let avg = 0, max = 0
         for (const lag of l) {
@@ -180,7 +187,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
         avg = Math.round(avg / l.length)
         return {
             count: rows.length,
-            transactionResult,
+            result,
             avgLagMs: avg,
             maxLagMs: max,
         }
@@ -204,7 +211,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
             timeTakenMs,
             claimed,
             flushed: flushResult.count,
-            details: flushResult.transactionResult,
+            details: flushResult.result,
             avgLagMs: flushResult.avgLagMs ?? undefined,
             maxLagMs: flushResult.maxLagMs ?? undefined,
         }
@@ -219,7 +226,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
         return {
             timeTakenMs,
             flushed: flushResult.count,
-            details: flushResult.transactionResult,
+            details: flushResult.result,
             avgLagMs: flushResult.avgLagMs ?? undefined,
             maxLagMs: flushResult.maxLagMs ?? undefined,
         }
