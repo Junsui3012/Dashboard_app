@@ -1,4 +1,4 @@
-import { and, count, desc, eq, exists, gte, inArray, isNull, sql } from "drizzle-orm"
+import { and, count, desc, eq, exists, gte, isNull, sql } from "drizzle-orm"
 import { db } from "../db/db.js"
 import { checks, incidents, monitors } from "../db/schema.js"
 import { MIN_BAD_CHECKS_TO_OPEN_INCIDENT, MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT } from "../../config/worker_config.js"
@@ -183,19 +183,36 @@ export const endIncident = async (monitor_id, endTime, tx = db) => {
     return db_response[0]?.id ?? null
 }
 
-export const endIncidents = async (incidentIds, endTime = (new Date()), tx = db) => {
-    if (!incidentIds.length) return []
+export const endIncidents = async (candidates, tx = db) => {
+    if (!candidates.length) return []
+
+    const candidatesCte = tx
+        .$with('candidates')
+        .as(tx
+            .select({
+                incidentId: sql`x."incidentId"`.as('incident_id'),
+                checkedAt: sql`x."checkedAt"`.as('checked_at'),
+            })
+            .from(sql`
+                jsonb_to_recordset(${JSON.stringify(candidates)}::jsonb)
+                AS x(
+                    "incidentId" uuid,
+                    "checkedAt" timestamptz
+                )
+            `)
+        )
 
     const incidentsUpdateCte = tx
         .$with('ended')
         .as(tx
             .update(incidents)
             .set({
-                endedAt: endTime,
+                endedAt: sql`${candidatesCte.checkedAt}::timestamptz`,
             })
+            .from(candidatesCte)
             .where(and(
-                inArray(incidents.id, incidentIds),
-                isNull(incidents.endedAt)
+                eq(incidents.id, candidatesCte.incidentId),
+                isNull(incidents.endedAt),
             ))
             .returning({
                 monitorId: incidents.monitorId,
@@ -203,7 +220,7 @@ export const endIncidents = async (incidentIds, endTime = (new Date()), tx = db)
         )
 
     const db_response = await tx
-        .with(incidentsUpdateCte)
+        .with(candidatesCte, incidentsUpdateCte)
         .update(monitors)
         .set({
             openIncidentId: sql`null::uuid`,
@@ -241,7 +258,7 @@ export const endIncidentsVerified = async (candidates, tx = db) => {
             status: checks.status,
         })
         .from(checks)
-        .where(eq(candidatesCte.monitorId, checks.monitorId))
+        .where(sql`${checks.monitorId} = "candidates"."monitor_id"`)
         .orderBy(checks.monitorId, desc(checks.checkedAt))
         .limit(MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT)
         .as("latest_checks")
@@ -260,7 +277,7 @@ export const endIncidentsVerified = async (candidates, tx = db) => {
                 checkedAt: candidatesCte.checkedAt,
             })
             .from(candidatesCte)
-            .where(eq(goodCheckCountSubQ, MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT))
+            .where(sql`${goodCheckCountSubQ} = ${MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT}`)
         )
 
     const closeIncidentCte = tx
@@ -268,11 +285,11 @@ export const endIncidentsVerified = async (candidates, tx = db) => {
         .as(tx
             .update(incidents)
             .set({
-                endedAt: sql`${filteringCte.checkedAt}`,
+                endedAt: sql`${filteringCte.checkedAt}::timestamptz`,
             })
             .from(filteringCte)
             .where(and(
-                eq(filteringCte.monitorId, incidents.monitorId),
+                sql`"filtered"."monitor_id" = ${incidents.monitorId}`,
                 isNull(incidents.endedAt),
             ))
             .returning({
