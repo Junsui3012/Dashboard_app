@@ -16,7 +16,7 @@ Here, functions to communicate with the db are defined.
   * `UPDATE` starts the process of updating the monitors for the retrieved ids. `SET` changes the next check's time to the current time + interval stored in `interval_sec` &plusmn; a jitter which is at most 5% of `interval_sec` to:
     1. Prevent thundering herd when many monitors see the same url set at the same time.
     2. Keep the average check time consistent with &plusmn;.
-  * Finally, we return the updated row information\(id, url, timeoutMs, strictSuccess, dueAt) for our probe ticks.
+  * Finally, we return the updated row information\(id, url, timeoutMs, strictSuccess, dueAt, openIncidentId) for our probe ticks.
 
 ## incidents.repo.js
 - This file is used to provide functions for interacting with the incidents database.

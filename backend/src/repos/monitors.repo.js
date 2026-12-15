@@ -19,7 +19,8 @@ export const claimDueMonitors = async (batch = 5, tx = db) => {
         RETURNING m.id, m.url, 
             m.timeout_ms AS "timeoutMs", 
             m.strict_success AS "strictSuccess",
-            due.due_at AS "dueAt"
+            due.due_at AS "dueAt",
+            m.open_incident_id AS "openIncidentId"
         `)
 
     return db_response
