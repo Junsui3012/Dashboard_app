@@ -17,9 +17,9 @@ Here, the background processes for checks are defined.
   8. On error, log it and return null.
 - `createRunner` creates a runner object that gives the functions to run a tick or drain.
   * Created as an improvement of runTick, this starts each probe for monitors but instead of waiting for the slowest probe to finish before inserting, it simply schedules claimed monitors, this doesn't necessarily insert new rows every tick. It claims at most `MAX_FLIGHTS` number of monitors at a time and then launches them without waiting. The probes can insert their results at their own pace and we have a separate function which flushes the already completed results into the database.
-  * Tracks the current in flight requests in `inFlights`, completed probe results in `buffer` and the time lags between the probe start and scheduled time in `lags`.
+  * Tracks the current in flight requests in `inFlights`, completed probe results in `buffer`, incidents to start with the requried data in `toStartIncidentRows`, incidents to end with the required data in `toEndIncidetRows` and the time lags between the probe start and scheduled time in `lags`.
   * `launchProbe` is the function which starts a new probe for the passed monitor, puts the started task in the tracker and attaches a self removal listener once the task is complete and row has been buffered.
-  * `flushBuffer` is the function which looks at the buffer and if records are present, inserts into the database.
+  * `flushBuffer` is the function which looks at the buffer and if records are present, starts a transaction and inserts the check rows, starts the incidents and ends the incidents which are present in the tracked variables.
   * `tick` is the main function which calculates the number of due monitors to claim so that it doesn't exceed the cap on the number of concurrent probes. It launches each claimed monitor's probe and flushes the completed results. Returns an object to log the tick details.
   * `drain` is the fallback function when we want to finish all the remaining probes and insert the buffered rows.
 

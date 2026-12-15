@@ -4,7 +4,8 @@ Here, functions to communicate with the db are defined.
 ## checks.repo.js
 - This file is used to store functions to perform operations on checks table in database.
 - `insertChecks` accepts an array of rows, sorts them by monitor id for the index and inserts it into the database.
-  
+- `shouldOpenIncident` is a helper function that checks whether the 3 latest checks are bad or not, and should an incident be opened or not.
+
 ## monitors.repo.js
 - This file is used to store functions to perform operations on monitors table in database.
 - `claimDueMonitors` is a function that retreives the batch count to get the number of monitors to retrieve. We use a custom query that cleverly locks the rows that are currently being used. It performs all of these operations in a single query, without using a transaction. The following is a complete breakdown of the custom query:
@@ -15,4 +16,12 @@ Here, functions to communicate with the db are defined.
   * `UPDATE` starts the process of updating the monitors for the retrieved ids. `SET` changes the next check's time to the current time + interval stored in `interval_sec` &plusmn; a jitter which is at most 5% of `interval_sec` to:
     1. Prevent thundering herd when many monitors see the same url set at the same time.
     2. Keep the average check time consistent with &plusmn;.
-  * Finally, we return the updated row information\(id, url, timeoutMs, strictSuccess, dueAt) for our probe ticks.
+  * Finally, we return the updated row information\(id, url, timeoutMs, strictSuccess, dueAt, openIncidentId) for our probe ticks.
+
+## incidents.repo.js
+- This file is used to provide functions for interacting with the incidents database.
+- **depricated:** `startIncident` is the function used to check whether the latest `MIN_BAD_CHECKS_TO_OPEN_INCIDENT` checks are bad, and open an incident if one is not open already in one large atomic cte.
+- **depricated:** `endIncident` is the function used to check whether the latest `MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT` checks are good, and only update if there is currently an incident open.
+- `startIncidents` is the function used to check whether the latest `MIN_BAD_CHECKS_TO_OPEN_INCIDENT` checks are bad, and open an incident if one is not open already in one massive atomic cte for a batch of multiple inserted check rows.
+- `endIncidents` is the function used to simply update the incidents table to close the open incident and then remove the pointer in monitors table to the incident in a single cte.
+- `endIncidentsVerified` is the function used to check whether the latest `MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT` checks are good, and only update if there is currently an incident open for a batch of multiple inserted check rows.
