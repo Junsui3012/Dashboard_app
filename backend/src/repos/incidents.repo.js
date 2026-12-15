@@ -1,8 +1,11 @@
-import { and, count, desc, eq, exists, gte, isNull, sql } from "drizzle-orm"
+import { and, count, desc, eq, exists, gte, inArray, isNull, sql } from "drizzle-orm"
 import { db } from "../db/db.js"
-import { checks, incidents } from "../db/schema.js"
+import { checks, incidents, monitors } from "../db/schema.js"
 import { MIN_BAD_CHECKS_TO_OPEN_INCIDENT, MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT } from "../../config/worker_config.js"
 
+/**
+ * @deprecated Use `startIncidets` for multiple row inserts at once.
+ */
 export const startIncident = async (row, tx = db) => {
     const recentChecksCte = tx
         .$with('recent_checks')
@@ -56,6 +59,98 @@ export const startIncident = async (row, tx = db) => {
     return db_response[0]?.id ?? null
 }
 
+export const startIncidents = async (candidates, tx = db) => {
+    if (!candidates.length) return []
+
+    const candidatesCte = tx
+        .$with("candidates")
+        .as(tx
+            .select({
+                monitorId: sql`x."monitorId"`.as("monitor_id"),
+                checkedAt: sql`x."checkedAt"`.as("checked_at"),
+                errorType: sql`x."errorType"`.as("error_type"),
+                httpStatus: sql`x."httpStatus"`.as("http_status"),
+                errorMessage: sql`x."errorMessage"`.as("error_message"),
+            })
+            .from(sql`
+                jsonb_to_recordset(${JSON.stringify(candidates)}::jsonb)
+                AS x(
+                    "monitorId" uuid,
+                    "checkedAt" timestamptz,
+                    "errorType" error_type_enum,
+                    "httpStatus" smallint,
+                    "errorMessage" text
+                )
+            `)
+        )
+
+    const getLatestChecksSubQ = tx
+        .select({ status: checks.status })
+        .from(checks)
+        .where(eq(checks.monitorId, candidatesCte.monitorId))
+        .orderBy(checks.monitorId, desc(checks.checkedAt))
+        .limit(MIN_BAD_CHECKS_TO_OPEN_INCIDENT)
+        .as("latest_checks")
+    const getBadCheckSubQ = tx
+        .select({ badChecks: count().as("bad_checks") })
+        .from(getLatestChecksSubQ)
+        .where(eq(getLatestChecksSubQ.status, 'bad'))
+
+    const qualifiedCte = tx
+        .$with("qualified")
+        .as(
+            tx
+                .select()
+                .from(candidatesCte)
+                .where(sql`(${getBadCheckSubQ}) = ${MIN_BAD_CHECKS_TO_OPEN_INCIDENT}`)
+        )
+
+    const incidentsInsertCte = tx
+        .$with("incidents_insert")
+        .as(
+            tx
+                .insert(incidents)
+                .select(tx
+                    .select({
+                        id: sql`gen_random_uuid()`,
+                        monitorId: qualifiedCte.monitorId,
+                        startedAt: qualifiedCte.checkedAt, // incident starts at the 3rd bad check, not the 1st
+                        endedAt: sql`null::timestamptz`,
+                        errorType: qualifiedCte.errorType,
+                        httpStatus: qualifiedCte.httpStatus,
+                        errorMessage: qualifiedCte.errorMessage,
+                        notes: sql`null::text`
+                    })
+                    .from(qualifiedCte)
+                )
+                .onConflictDoNothing({
+                    target: incidents.monitorId,
+                    where: isNull(incidents.endedAt),
+                })
+                .returning({
+                    id: incidents.id,
+                    monitorId: incidents.monitorId,
+                })
+        )
+
+    const db_response = await tx
+        .with(candidatesCte, qualifiedCte, incidentsInsertCte)
+        .update(monitors)
+        .set({
+            openIncidentId: incidentsInsertCte.id,
+        })
+        .from(incidentsInsertCte)
+        .where(eq(monitors.id, incidentsInsertCte.monitorId))
+        .returning({
+            id: monitors.id,
+        })
+
+    return db_response
+}
+
+/**
+ * @deprecated Use `endIncidents` for multiple updates at once.
+ */
 export const endIncident = async (monitor_id, endTime, tx = db) => {
     const latestCheckCte = tx
         .$with('recent_checks')
@@ -86,4 +181,117 @@ export const endIncident = async (monitor_id, endTime, tx = db) => {
         .returning({ id: incidents.id })
 
     return db_response[0]?.id ?? null
+}
+
+export const endIncidents = async (incidentIds, endTime = (new Date()), tx = db) => {
+    if (!incidentIds.length) return []
+
+    const incidentsUpdateCte = tx
+        .$with('ended')
+        .as(tx
+            .update(incidents)
+            .set({
+                endedAt: endTime,
+            })
+            .where(and(
+                inArray(incidents.id, incidentIds),
+                isNull(incidents.endedAt)
+            ))
+            .returning({
+                monitorId: incidents.monitorId,
+            })
+        )
+
+    const db_response = await tx
+        .with(incidentsUpdateCte)
+        .update(monitors)
+        .set({
+            openIncidentId: sql`null::uuid`,
+        })
+        .from(incidentsUpdateCte)
+        .where(eq(incidentsUpdateCte.monitorId, monitors.id))
+        .returning({
+            id: monitors.id,
+        })
+
+    return db_response
+}
+
+export const endIncidentsVerified = async (candidates, tx = db) => {
+    if (!candidates.length) return []
+
+    const candidatesCte = tx
+        .$with('candidates')
+        .as(tx
+            .select({
+                monitorId: sql`x."monitorId"`.as('monitor_id'),
+                checkedAt: sql`x."checkedAt"`.as('checked_at'),
+            })
+            .from(sql`
+                jsonb_to_recordset(${JSON.stringify(candidates)}::jsonb)
+                AS x(
+                    "monitorId" uuid,
+                    "checkedAt" timestamptz
+                )
+            `)
+        )
+
+    const latestChecksSubQ = tx
+        .select({
+            status: checks.status,
+        })
+        .from(checks)
+        .where(eq(candidatesCte.monitorId, checks.monitorId))
+        .orderBy(checks.monitorId, desc(checks.checkedAt))
+        .limit(MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT)
+        .as("latest_checks")
+    const goodCheckCountSubQ = tx
+        .select({
+            goodChecks: count().as("good_checks"),
+        })
+        .from(latestChecksSubQ)
+        .where(eq(latestChecksSubQ.status, 'ok'))
+
+    const filteringCte = tx
+        .$with('filtered')
+        .as(tx
+            .select({
+                monitorId: candidatesCte.monitorId,
+                checkedAt: candidatesCte.checkedAt,
+            })
+            .from(candidatesCte)
+            .where(eq(goodCheckCountSubQ, MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT))
+        )
+
+    const closeIncidentCte = tx
+        .$with('closed')
+        .as(tx
+            .update(incidents)
+            .set({
+                endedAt: sql`${filteringCte.checkedAt}`,
+            })
+            .from(filteringCte)
+            .where(and(
+                eq(filteringCte.monitorId, incidents.monitorId),
+                isNull(incidents.endedAt),
+            ))
+            .returning({
+                id: incidents.id,
+                monitorId: incidents.monitorId,
+            })
+        )
+
+    const db_response = await tx
+        .with(candidatesCte, filteringCte, closeIncidentCte)
+        .update(monitors)
+        .set({
+            openIncidentId: sql`null::uuid`,
+        })
+        .from(closeIncidentCte)
+        .where(eq(monitors.id, closeIncidentCte.monitorId))
+        .returning({
+            id: monitors.id,
+        })
+
+    return db_response
 }
