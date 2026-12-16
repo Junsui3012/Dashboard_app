@@ -2,7 +2,7 @@ import { after, afterEach, before, beforeEach, describe, it, mock } from "node:t
 import assert from "node:assert"
 import { mainLoop } from "../src/worker/main.js"
 import { db } from "../src/db/db.js"
-import { alignChecksNow, arbitrary_org_id, getChecks, insertMonitors, truncateTable, truncateTables } from "../utils/test_utils.js"
+import { alignChecksNow, arbitrary_org_id, clearTable, getChecks, getClosedIncidents, getOpenIncidents, insertChecks_test, insertMonitors, truncateTable, truncateTables } from "../utils/test_utils.js"
 import { initial_seeding, monitors_seeding } from "../src/db/seed.js"
 import { createRunner } from "../src/worker/tick.js"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -32,6 +32,32 @@ before(async () => {
         url: 'https://reddit.com',
     })
 })
+
+const curTime = new Date()
+const times = {
+    t1: new Date(curTime.getTime() + 1 * 60_000),
+    t2: new Date(curTime.getTime() + 2 * 60_000),
+    t3: new Date(curTime.getTime() + 3 * 60_000),
+    t4: new Date(curTime.getTime() + 4 * 60_000),
+    t5: new Date(curTime.getTime() + 5 * 60_000),
+    t6: new Date(curTime.getTime() + 6 * 60_000),
+    t7: new Date(curTime.getTime() + 7 * 60_000),
+}
+const createCheck = async (state, i) => {
+    if (state === 'O') return {
+        status: 'ok',
+        latency: 10,
+        startedAt: times[`t${i}`],
+        httpStatus: 200,
+    }
+    return {
+        status: 'bad',
+        latency: 10,
+        startedAt: times[`t${i}`],
+        errorType: 'other',
+        errorMessage: 'placeholder',
+    }
+}
 
 beforeEach(async () => {
     await truncateTable('checks')
@@ -119,6 +145,137 @@ describe("A monitor process", () => {
             t.diagnostic(`error: ${err.message}`)
             return true
         })
+    })
+})
+
+describe.only("Incident behaviour", () => {
+    let probeFn
+    const runner = createRunner({ probeFn: async () => await probeFn() })
+
+    before(async () => {
+        await truncateTable('monitors')
+        inserted = await insertMonitors({
+            orgId: arbitrary_org_id,
+            url: 'https://slowgoogle.com',
+        })
+    })
+
+    afterEach(async () => {
+        await clearTable('incidents')
+    })
+
+    const sequences = new Map([
+        [['B', 'B'], { op: 0, cl: 0 }],
+        [['B', 'B', 'B', 'B', 'B'], { op: 1, cl: 0 }],
+        [['B', 'B', 'O', 'B', 'B'], { op: 0, cl: 0 }],
+        [['O', 'O', 'B', 'B', 'B'], { op: 1, cl: 0 }],
+        [['B', 'B', 'B', 'B', 'O', 'O'], { op: 0, cl: 1 }],
+        [['B', 'B', 'B', 'O', 'B', 'B', 'B'], { op: 1, cl: 1 }],
+    ])
+
+    for (const [seq, expected] of sequences) {
+        it(`when checks are in order of ${seq} make ${expected.op} open incidents and ${expected.cl} closed incidents.`, async (t) => {
+            let i = 0
+            const startTimes = []
+            const endTimes = []
+            for (const state of seq) {
+                await alignChecksNow()
+                i++
+                probeFn = async () => {
+                    return createCheck(state, i)
+                }
+                await runner.tick()
+                const res = await runner.drain()
+                if (res.details?.startedIncidents) {
+                    startTimes.push(times[`t${i}`].toISOString())
+                }
+                else if (res.details?.endedIncidents) {
+                    endTimes.push(times[`t${i}`].toISOString())
+                }
+            }
+            const openIncidents = await getOpenIncidents()
+            const closedIncidents = await getClosedIncidents()
+
+            t.diagnostic(`open: ${toJSON(openIncidents)}`)
+            t.diagnostic(`closed: ${toJSON(closedIncidents)}`)
+            t.diagnostic(`open times: ${startTimes}`)
+            t.diagnostic(`close times: ${endTimes}`)
+
+            assert.strictEqual(openIncidents.length, expected.op)
+            assert.strictEqual(closedIncidents.length, expected.cl)
+            if (openIncidents.length) {
+                openIncidents.forEach(val => {
+                    assert.ok(startTimes.includes(val.startedAt.toISOString()), `${val.startedAt.toISOString()} not present`)
+                })
+            }
+            if (closedIncidents.length) {
+                closedIncidents.forEach(val => {
+                    assert.ok(endTimes.includes(val.endedAt.toISOString()), `${val.endedAt.toISOString()} not present`)
+                })
+            }
+        })
+
+    }
+
+    describe("if two independent monitors open their own incidents", () => {
+        before(async () => {
+            await truncateTable('monitors')
+            inserted = await insertMonitors({
+                orgId: arbitrary_org_id,
+                url: 'https://slowgoogle.com',
+            }, {
+                orgId: process.env.ORG_ID,
+                url: 'https://reddit.com',
+            })
+        })
+
+        for (const [seq, expected] of sequences) {
+            it(`when checks are in order of ${seq} make ${expected.op} open incidents and ${expected.cl} closed incidents.`, async (t) => {
+                let i = 0
+                const startTimes = []
+                const endTimes = []
+                for (const state of seq) {
+                    await alignChecksNow()
+                    i++
+                    probeFn = async () => {
+                        return createCheck(state, i)
+                    }
+                    await runner.tick()
+                    const res = await runner.drain()
+                    if (res.details?.startedIncidents) {
+                        startTimes.push(times[`t${i}`].toISOString())
+                    }
+                    else if (res.details?.endedIncidents) {
+                        endTimes.push(times[`t${i}`].toISOString())
+                    }
+                }
+                const openIncidents = await getOpenIncidents()
+                const closedIncidents = await getClosedIncidents()
+
+                const mon1 = inserted[0].id
+                const mon2 = inserted[1].id
+                console.log(mon1)
+                console.log(mon2)
+                t.diagnostic(`open: ${toJSON(openIncidents)}`)
+                t.diagnostic(`closed: ${toJSON(closedIncidents)}`)
+                t.diagnostic(`open times: ${startTimes}`)
+                t.diagnostic(`close times: ${endTimes}`)
+
+                assert.strictEqual(openIncidents.length, expected.op)
+                assert.strictEqual(closedIncidents.length, expected.cl)
+                if (openIncidents.length) {
+                    openIncidents.forEach(val => {
+                        assert.ok(startTimes.includes(val.startedAt.toISOString()), `${val.startedAt.toISOString()} not present`)
+                    })
+                }
+                if (closedIncidents.length) {
+                    closedIncidents.forEach(val => {
+                        assert.ok(endTimes.includes(val.endedAt.toISOString()), `${val.endedAt.toISOString()} not present`)
+                    })
+                }
+            })
+
+        }
     })
 })
 
