@@ -1,6 +1,6 @@
-import { asc, desc, eq, sql } from "drizzle-orm"
+import { asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { db } from "../src/db/db.js"
-import { checks, monitors, orgs, perms, roles, users } from "../src/db/schema.js"
+import { checks, incidents, monitors, orgs, perms, roles, users } from "../src/db/schema.js"
 
 const getRows = async () => {
     return (await db.execute(sql`SELECT table_name FROM information_schema.tables WHERE table_schema='public';`)).rows
@@ -68,4 +68,16 @@ export const getMonitors = async () => {
 
 export const getMonitor = async (id) => {
     return (await db.select().from(monitors).where(eq(monitors.id, id)))[0]
+}
+
+export const insertChecks_test = async (rows) => {
+    return await db.insert(checks).values(rows).returning()
+}
+
+export const getOpenIncidents = async () => {
+    return await db.select().from(incidents).where(isNull(incidents.endedAt))
+}
+
+export const getClosedIncidents = async () => {
+    return await db.select().from(incidents).where(isNotNull(incidents.endedAt))
 }

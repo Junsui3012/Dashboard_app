@@ -66,6 +66,7 @@ export const monitors = pgTable("monitors", {
     timeoutMs: integer("timeout_ms").notNull().default(10000),
     strictSuccess: boolean("strict_success").notNull().default(false),
     nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull().defaultNow(),
+    openIncidentId: uuid('open_incident_id').references(() => incidents.id, { onDelete: 'set null' }),
 },
     (table) => [
         unique("monitors_org_id_url_unique").on(table.orgId, table.url),
