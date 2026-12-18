@@ -305,6 +305,7 @@ describe("Incident behaviour", () => {
 
 describe("The main loop", () => {
     before(async () => {
+        await truncateTable('monitors')
         inserted = await insertMonitors({
             orgId: arbitrary_org_id,
             url: 'https://slowgoogle.com',
