@@ -87,8 +87,8 @@ export const startIncidents = async (candidates, tx = db) => {
     const getLatestChecksSubQ = tx
         .select({ status: checks.status })
         .from(checks)
-        .where(eq(checks.monitorId, candidatesCte.monitorId))
-        .orderBy(checks.monitorId, desc(checks.checkedAt))
+        .where(eq(checks.monitorId, sql`"candidates"."monitor_id"`))
+        .orderBy(desc(checks.checkedAt))
         .limit(MIN_BAD_CHECKS_TO_OPEN_INCIDENT)
         .as("latest_checks")
     const getBadCheckSubQ = tx
@@ -259,7 +259,7 @@ export const endIncidentsVerified = async (candidates, tx = db) => {
         })
         .from(checks)
         .where(sql`${checks.monitorId} = "candidates"."monitor_id"`)
-        .orderBy(checks.monitorId, desc(checks.checkedAt))
+        .orderBy(desc(checks.checkedAt))
         .limit(MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT)
         .as("latest_checks")
     const goodCheckCountSubQ = tx

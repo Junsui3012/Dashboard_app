@@ -70,6 +70,7 @@ Here we define the various test and edge cases to automate validation and proper
 - Tests the worker functions, namely the runner's ticks and drain as well as the main loop behaviour.
 - Before we begin any tests, we initialize our `toJSON` for logging, `probeRes` for skipping URL fetching and simply returning a sample result object and `createLock` in order to make stopping points in the loops for the async behavior.
 - We also create a before function to wipe the entire database once and then insert two sample monitors to test, we do this only once and for every subsequent test, we simply set the `next_check_at` time back to now instead of deleting and inserting over and over.
+- We create a `times` object in order to get times statically when checking starting or ending times of incidents and making sure they align. `createCheck` is a function especially created for inserting checks for the incidents testing.
 - We have a suite for testing every monitor's tick process.
   * First initialize a runner object with a mock probe function.
   * Tests whether a flush produces no more than 1 row per monitor.
@@ -78,6 +79,17 @@ Here we define the various test and edge cases to automate validation and proper
   * Tests whether a runner never claims monitors above it's limit of concurrent in-flight requests by locking the mock probe and running two ticks simultaneously and making sure nothing is claimed or requested on the second tick.
   * Tests whether fast completed checks are written in the database without waiting for all claimed monitors to finish.
   * Tests whether failed inserts into the database are caught.
+- We have a suite for testing the Incident behaviour.
+  * First we define an arbitrary probe function which we will manipulate the nature of the check result.
+  * We insert a single monitor into the table to check individual behaviour.
+  * After each test, we want to wipe out our checks and incidents table. Note that we didn't truncate incidents because monitors table has a foreign key on it, if we truncate it, monitors table will be cascaded as well, that's why we delete.
+  * `sequences` is a map which stores the sequence and the corresponding expected result `op` for number of open incidents and `cl` for number of closed incidents.
+  * `runSequence` is a function which executes and calls the runner object and stores the times in the provided arrays in-place. It accepts the sequence as an object of the url mapped to it's respective sequence so that when we redefine the probe function, we can pass in the check type \('ok' or 'bad'\) asymmetrically when using different monitors.
+  * We iterate through the tests for each value in the `sequences` map for different variations of sequences and other edge cases for the expected results.
+  * We create a sub-suite for testing for the behaviour of two independent monitors and how they handle incident start and closing asymmetrically.
+    - We insert two monitors first into the monitors table.
+    - We create a new `sequences` map for two monitors where the sequences are messy and asymmetrical.
+    - We iterate through the tests for each value in the `sequences` map for different variations of sequences and other edge cases for the expected results.
 - We have a suite for testing the main loop behaviour.
   * Firstly inserts the removed monitors from last test.
   * Tests whether the loop flushes in-flight requests after aborting even while some requests are still in-flight. Uses a number of retires to mock a running and waiting loop until it actually picks up a monitor to test.
