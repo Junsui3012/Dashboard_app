@@ -4,7 +4,7 @@ import { cerr } from "../../utils/logger.js"
 import { probe } from "../checker/probe.js"
 import { db } from "../db/db.js"
 import { insertChecks } from "../repos/checks.repo.js"
-import { endIncidents, startIncidents } from "../repos/incidents.repo.js"
+import { endIncidentsVerified, startIncidents } from "../repos/incidents.repo.js"
 import { claimDueMonitors } from "../repos/monitors.repo.js"
 
 // Probes without the risk of throwing and crashing the entire program.
@@ -125,7 +125,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
             }
             else if (monitor.openIncidentId !== null && result.status === 'ok') {
                 toEndIncidents.push({
-                    incidentId: monitor.openIncidentId,
+                    monitorId: checkRow.monitorId,
                     checkedAt: checkRow.checkedAt,
                 })
             }
@@ -152,7 +152,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
                 const checksInserted = await insertChecks(rows, tx)
 
                 const startedIncidentsFor = await startIncidents(toStartIncidentRows, tx)
-                const endedIncidentsFor = await endIncidents(toEndIncidentRows, tx)
+                const endedIncidentsFor = await endIncidentsVerified(toEndIncidentRows, tx)
 
                 return {
                     okChecks: (checksInserted.filter(row => row.status === 'ok')).length,
