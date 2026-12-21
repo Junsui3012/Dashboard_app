@@ -1,7 +1,9 @@
-import { pgTable, varchar, integer, timestamp, uuid, text, pgEnum, index, primaryKey, boolean, unique, uniqueIndex, smallint, check, char } from "drizzle-orm/pg-core"
+import { pgTable, varchar, integer, timestamp, uuid, text, pgEnum, index, primaryKey, boolean, unique, uniqueIndex, smallint, check, char, pgPolicy } from "drizzle-orm/pg-core"
 import { CHECK_STATUS, ERROR_TYPES } from "./enums.js"
 import { sql } from "drizzle-orm"
 import { validateUrl } from "../../utils/validators.js"
+import { dashboardUser } from "./roles.js"
+import { currentUserId } from "./guc.js"
 
 export const check_status_enum = pgEnum("check_status_enum", CHECK_STATUS)
 export const error_type_enum = pgEnum("error_type_enum", ERROR_TYPES)
@@ -77,6 +79,19 @@ export const monitors = pgTable("monitors", {
         index("monitors_currently_active_for_check_index")
             .on(table.nextCheckAt)
             .where(sql`${table.disabled} = false`),
+        pgPolicy('monitors_org_isolation', {
+            as: 'permissive',
+            for: 'all',
+            to: dashboardUser,
+            using: sql`organization_id IN (
+                    SELECT organization_id FROM membership
+                    WHERE user_id = ${currentUserId}
+                )`,
+            withCheck: sql`organization_id IN (
+                    SELECT organization_id FROM membership
+                    WHERE user_id = ${currentUserId}
+                )`,
+        }),
     ]
 )
 
@@ -89,7 +104,15 @@ export const checks = pgTable("checks", {
     httpStatus: smallint("http_status"),
     errorMessage: text("error_message"),
 },
-    (table) => [primaryKey({ columns: [table.monitorId, table.checkedAt] })]
+    (table) => [
+        primaryKey({ columns: [table.monitorId, table.checkedAt] }),
+        pgPolicy('checks_org_isolation', {
+            as: 'permissive',
+            for: 'select',
+            to: dashboardUser,
+            using: sql`monitor_id IN (SELECT id FROM monitors)`,
+        }),
+    ]
 )
 
 export const incidents = pgTable("incidents", {
@@ -106,6 +129,12 @@ export const incidents = pgTable("incidents", {
         uniqueIndex("incidents_one_open_incident_per_monitor")
             .on(table.monitorId)
             .where(sql`${table.endedAt} IS NULL`),
+        pgPolicy('incidents_org_isolation', {
+            as: 'permissive',
+            for: 'select',
+            to: dashboardUser,
+            using: sql`monitor_id IN (SELECT id FROM monitors)`,
+        }),
     ]
 )
 

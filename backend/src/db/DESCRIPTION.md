@@ -27,7 +27,7 @@ All database related definitions and configurations live here.
   * Memebership table for mapping users to their organization.
     - Uses a composite primary key making each organization -&gt; user mapping unique, organization first because we're likely to query an organization's users very often. This ensures that an organization's users are stored in a series.
     - Put an index on users specifically because we would also like to make the lookup for which organizations does a user belong to very fast.
-- Monitors and checks tables.
+- Monitors, checks and incident tables.
   * Table for storing the details of the monitors defined by an organization.
     - Unique index on org id -&gt; url to ensure that an organization doesn't put in duplicate urls.
     - Checks for interval to be between 60 seconds and 24 hours.
@@ -36,12 +36,15 @@ All database related definitions and configurations live here.
     - Partial index for next_check_at where disabled is false so active monitors can be fetched quickly.
     - Disabled flag to pause a monitor without deleting it.
     - StrictSuccess flag to decide whether we strictly want 200-299 response status or anything &lt;500 works.
+    - Row level security policy for making sure the current user actually belongs to the organization by checking from the membership table.
   * Table for storing the details of checks made by each monitor every 60 seconds.
     - No unique id field.
     - Composite primary key on monitor id -&gt; checked at timestamp, ensuring that we can query by monitor id first and then get a range of checks within a particular time period. 
+    - Row level security policy for making sure the current user actually belongs to the organization by using the policy on monitors table.
     - *Will add a partition to this in later implementations.
   * Table for storing incidents.
     - Has a partial unique partial index on monitor id where ended at is NULL, i.e., the id already has an open incident so it cannot start another incident until the last one is fixed.
+    - Row level security policy for making sure the current user actually belongs to the organization by using the policy on monitors table.
 - Refresh tokens and sessions tables.
   * Table for storing the details of the refresh tokens so they can be tracked, revoked, managed and modified.
     - Made token hash the primary key since it's technically supposed to be unique, is the main metric for token lookup like in logout. Each value is stored as the SHA256 hash of the original token.
@@ -55,3 +58,12 @@ All database related definitions and configurations live here.
   * roles
   * permissions
 - Exports an async function that puts in dummy data for monitors.
+
+## roles.js
+- This is where we store the different roles in our database.
+- `monitoring_dashboard_user` is the role for interacting with the database whose permissions are managed outside the application.
+
+## guc.js
+- This is where the expressions for Grand Unified Configuration are kept.
+- `currentUserId` is the sql statement for retreiving the id set in the `app.user_id` namespace or return `NULL` if not found.
+- `withUserId` is a function which is a shorthand for setting the user id in the application itself inside transactions.
