@@ -64,6 +64,8 @@ const pg_error_mapping = {
     '40001': { status: 503, code: 'SERIALIZATION_FAILURE', message: 'Please retry' },
     // deadlock error
     '40P01': { status: 503, code: 'DEADLOCK', message: 'Please retry' },
+    // row level security violation
+    '42501': { status: 403, code: 'FORBIDDEN', message: 'You do not have access to this resource' },
     // query timeout
     '57014': { status: 504, code: 'QUERY_TIMEOUT', message: 'Request timeout' },
     // too many connections
@@ -100,6 +102,14 @@ const classifyAsPostgresError = (error) => {
         status: 503,
         code: "DB_UNAVAILABLE",
         message: "Service unavailable",
+        details: undefined,
+        expose: false,
+        source: error,
+    })
+    else if (error.code === '42501' && !(/row-level security/i.test(error.message ?? ''))) return createErrorMessageObject({
+        status: 500,
+        code: "INTERNAL_ERROR",
+        message: "DB permission denied: missing grant?",
         details: undefined,
         expose: false,
         source: error,
