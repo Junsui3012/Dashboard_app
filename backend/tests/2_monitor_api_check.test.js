@@ -6,7 +6,8 @@ import { arbitrary_org_id, deleteMonitor, getMonitor, getMonitors, insertMonitor
 import app from "../app.js"
 import { db } from "../src/db/db.js"
 
-const api = supertest(app)
+const api = supertest.agent(app)
+    .set('x-test-user-id', process.env.USER_ID)
 const base_url = '/api/monitors'
 const toJSON = (rec) => JSON.parse(JSON.stringify(rec))
 
@@ -31,7 +32,7 @@ describe('The GET / monitor route', () => {
         const response = await api.get(base_url)
             .expect(200)
             .expect('content-type', /application\/json/)
-
+        t.diagnostic(`${response.headers}`)
         assert.strictEqual(response.body.length, 1)
         assert.deepStrictEqual(response.body[0], toJSON(main_rec))
         t.diagnostic(`${JSON.stringify(response.body[0], null, 2)}`)

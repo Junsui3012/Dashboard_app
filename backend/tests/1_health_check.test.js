@@ -4,7 +4,8 @@ import supertest from "supertest"
 import app from "../app.js"
 import { db } from "../src/db/db.js"
 
-const api = supertest(app)
+const api = supertest.agent(app)
+    .set('x-test-user-id', process.env.USER_ID)
 
 describe("The server", () => {
     it("has working API calls", async (t) => {
