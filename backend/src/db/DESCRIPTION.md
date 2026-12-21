@@ -66,4 +66,5 @@ All database related definitions and configurations live here.
 ## guc.js
 - This is where the expressions for Grand Unified Configuration are kept.
 - `currentUserId` is the sql statement for retreiving the id set in the `app.user_id` namespace or return `NULL` if not found.
-- `withUserId` is a function which is a shorthand for setting the user id in the application itself inside transactions.
+- `setUserId` is a function which is a shorthand for setting the user id in the application itself inside transactions.
+- `withUserId` is a function which is a self contained transaction for setting user id and simultaneously executing a query in a function. The defined function MUST contain a `tx` parameter.
