@@ -24,6 +24,7 @@ The helper functions and other objects that help us reuse same logic in multiple
 - `getChecks` fetches all checks.
 - `getChecksFor` fetches all checks for a given monitor id.
 - `alignChecksNow` updates monitors table and schedules the next check to now.
+- `insertChecks_test` inserts rows of checks and gets all columns after inserting.
 
 ## errors.js
 - This file contains utility functions and methods for the errorHandler middleware. This was created so that we can normalize the different types of errors that might occur in our code, like explicitly thrown errors at runtime, database errors, express & http errors and our own logical or syntax errors. This creates a central point for handling all 
