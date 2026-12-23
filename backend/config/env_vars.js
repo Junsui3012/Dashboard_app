@@ -13,6 +13,10 @@ export const DATABASE_URL = (ENV_TYPE === 'test') ?
     process.env.DATABASE_URL_TEST :
     process.env.DATABASE_URL
 
+export const WORKER_DATABASE_URL = (ENV_TYPE === 'test') ?
+    process.env.WORKER_DATABASE_URL_TEST :
+    process.env.WORKER_DATABASE_URL
+
 // /**
 //  * @type {String}
 //  */

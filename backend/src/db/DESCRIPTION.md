@@ -5,6 +5,7 @@ All database related definitions and configurations live here.
 - Contains definition of pool and drizzle object.
 - Initializes the object for the pool of connections, additional configurations can be found and modified here.
 - Initializes the drizzle object uesd for querying.
+- Creates two connections, one for normal operations and another exclusively for background workers(since worker string needs specific role permissions, we have a separate connection string for it).
 
 ## enums.js
 - Contains the literal values for any field in the table schema.

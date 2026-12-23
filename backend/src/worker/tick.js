@@ -2,7 +2,7 @@ import { MAX_INFLIGHTS } from "../../config/worker_config.js"
 import { AppError, getChain } from "../../utils/errors.js"
 import { cerr } from "../../utils/logger.js"
 import { probe } from "../checker/probe.js"
-import { db } from "../db/db.js"
+import { workerDb } from "../db/db.js"
 import { insertChecks } from "../repos/checks.repo.js"
 import { endIncidentsVerified, startIncidents } from "../repos/incidents.repo.js"
 import { claimDueMonitors } from "../repos/monitors.repo.js"
@@ -148,7 +148,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
         const l = lags; lags = []
         let checksInserted
         try {
-            checksInserted = await insertChecks(rows, db)
+            checksInserted = await insertChecks(rows, workerDb)
         }
         catch (err) {
             cerr(`Rows insert failed: Lost ${rows.length} checks.`)
@@ -158,7 +158,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
 
         let startedIncidentsFor = [], endedIncidentsFor = []
         try {
-            await db.transaction(async (tx) => {
+            await workerDb.transaction(async (tx) => {
                 startedIncidentsFor = await startIncidents(toStartIncidentRows, tx)
                 endedIncidentsFor = await endIncidentsVerified(toEndIncidentRows, tx)
             })

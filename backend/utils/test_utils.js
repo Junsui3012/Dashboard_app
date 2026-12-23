@@ -20,9 +20,7 @@ export const tables = (await getRows()).reduce((lst, val) => {
 }, [])
 
 export const clearTable = async (table_name) => {
-    await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.execute(sql`DELETE FROM ${sql.identifier(table_name)}`)
-    })
+    return await db.execute(sql`DELETE FROM ${sql.identifier(table_name)}`)
 }
 
 export const truncateTable = async (table_name, { cascade = true } = {}) => {
@@ -41,68 +39,46 @@ export const truncateTables = async () => {
 }
 
 export const getChecks = async () => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.select().from(checks)
-    })
+    return await db.select().from(checks)
 }
 
 export const getChecksFor = async (monitor_id) => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.select().from(checks).where(eq(checks.monitorId, monitor_id))
-    })
+    return await db.select().from(checks).where(eq(checks.monitorId, monitor_id))
 }
 
 export const alignChecksNow = async () => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        await assertTestDatabase()
-        await tx.update(monitors).set({ nextCheckAt: sql`now()` })
-    })
+    await assertTestDatabase()
+    return await db.update(monitors).set({ nextCheckAt: sql`now()` })
 }
 
 export const clearMonitors = async () => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.delete(monitors).returning()
-    })
+    return await db.delete(monitors).returning()
 }
 
 export const deleteMonitor = async (id) => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return (await tx.delete(monitors).where(eq(monitors.id, id)).returning())[0]
-    })
+    return (await db.delete(monitors).where(eq(monitors.id, id)).returning())[0]
 }
 
 export const insertMonitors = async (...vals) => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.insert(monitors).values([...vals]).returning()
-    })
+    return await db.insert(monitors).values([...vals]).returning()
 }
 
 export const getMonitors = async () => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.select().from(monitors)
-    })
+    return await db.select().from(monitors)
 }
 
 export const getMonitor = async (id) => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return (await tx.select().from(monitors).where(eq(monitors.id, id)))[0]
-    })
+    return (await db.select().from(monitors).where(eq(monitors.id, id)))[0]
 }
 
 export const insertChecks_test = async (rows) => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.insert(checks).values(rows).returning()
-    })
+    return await db.insert(checks).values(rows).returning()
 }
 
 export const getOpenIncidents = async () => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.select().from(incidents).where(isNull(incidents.endedAt))
-    })
+    return await db.select().from(incidents).where(isNull(incidents.endedAt))
 }
 
 export const getClosedIncidents = async () => {
-    return await withUserId(process.env.USER_ID, async (tx) => {
-        return tx.select().from(incidents).where(isNotNull(incidents.endedAt))
-    })
+    return await db.select().from(incidents).where(isNotNull(incidents.endedAt))
 }
