@@ -2,22 +2,23 @@ import supertest from "supertest"
 import assert from "node:assert"
 import { describe, it, beforeEach, after } from "node:test"
 import { initial_seeding } from "../src/db/seed.js"
-import { arbitrary_org_id, deleteMonitor, getMonitor, getMonitors, insertMonitors, tables, truncateTables } from "../utils/test_utils.js"
+import { arbitrary_org_id, deleteMonitor_test, getMonitor_test, getMonitors_test, insertMonitors_test, tables, truncateTables_test } from "../utils/test_utils.js"
 import app from "../app.js"
 import { db } from "../src/db/db.js"
 
-const api = supertest(app)
+const api = supertest.agent(app)
+    .set('x-test-user-id', process.env.USER_ID)
 const base_url = '/api/monitors'
 const toJSON = (rec) => JSON.parse(JSON.stringify(rec))
 
 let other_rec, main_rec
 
 beforeEach(async () => {
-    await truncateTables()
+    await truncateTables_test()
 
     await initial_seeding();
 
-    [other_rec, main_rec] = await insertMonitors({
+    [other_rec, main_rec] = await insertMonitors_test({
         orgId: arbitrary_org_id,
         url: "https://example.com",
     }, {
@@ -31,7 +32,7 @@ describe('The GET / monitor route', () => {
         const response = await api.get(base_url)
             .expect(200)
             .expect('content-type', /application\/json/)
-
+        t.diagnostic(`${response.headers}`)
         assert.strictEqual(response.body.length, 1)
         assert.deepStrictEqual(response.body[0], toJSON(main_rec))
         t.diagnostic(`${JSON.stringify(response.body[0], null, 2)}`)
@@ -41,7 +42,7 @@ describe('The GET / monitor route', () => {
 
 describe('The POST / monitor route', () => {
     it('can register a new monitor with valid url', async (t) => {
-        const db_before = await getMonitors()
+        const db_before = await getMonitors_test()
 
         const new_monitor = {
             url: "https://youtube.com/",
@@ -51,8 +52,8 @@ describe('The POST / monitor route', () => {
             .expect(201)
             .expect('content-type', /application\/json/)
 
-        const db_after = await getMonitors()
-        const db_record = await getMonitor(response.body.id)
+        const db_after = await getMonitors_test()
+        const db_record = await getMonitor_test(response.body.id)
 
         assert.strictEqual(db_after.length, db_before.length + 1)
         assert.deepStrictEqual(response.body, toJSON(db_record))
@@ -61,7 +62,7 @@ describe('The POST / monitor route', () => {
     })
 
     it('can register a new monitor with padded url', async (t) => {
-        const db_before = await getMonitors()
+        const db_before = await getMonitors_test()
 
         const new_monitor = {
             url: "  https://youtube.com/\t\n",
@@ -71,8 +72,8 @@ describe('The POST / monitor route', () => {
             .expect(201)
             .expect('content-type', /application\/json/)
 
-        const db_after = await getMonitors()
-        const db_record = await getMonitor(response.body.id)
+        const db_after = await getMonitors_test()
+        const db_record = await getMonitor_test(response.body.id)
 
         assert.strictEqual(db_after.length, db_before.length + 1)
         assert.deepStrictEqual(response.body, toJSON(db_record))
@@ -156,16 +157,16 @@ describe('The GET /:id monitor route', () => {
 
 describe('The DELETE /:id monitor route', () => {
     it('can delete monitors', async (t) => {
-        const db_before = await getMonitors()
+        const db_before = await getMonitors_test()
 
         const response = await api.delete(`${base_url}/${main_rec.id}`)
             .expect(200)
             .expect('content-type', /application\/json/)
 
-        const db_after = await getMonitors()
+        const db_after = await getMonitors_test()
 
         assert.strictEqual(db_after.length, db_before.length - 1)
-        assert.strictEqual(await getMonitor(main_rec.id), undefined, 'monitor still exists in db')
+        assert.strictEqual(await getMonitor_test(main_rec.id), undefined, 'monitor still exists in db')
         assert.deepStrictEqual(response.body, { url: main_rec.url, id: main_rec.id, orgId: main_rec.orgId })
 
         t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
@@ -192,7 +193,7 @@ describe('The PATCH /:id/new_url monitor route', () => {
             .expect(200)
             .expect('content-type', /application\/json/)
 
-        const db_record = await getMonitor(main_rec.id)
+        const db_record = await getMonitor_test(main_rec.id)
 
         assert.deepStrictEqual(response.body, toJSON(db_record))
         assert.strictEqual(response.body.url, data.url)

@@ -11,7 +11,12 @@
     "generate": "npx drizzle-kit generate",
     "migrate": "npx drizzle-kit migrate",
     "migrate:test": "set ENV_TYPE=test && npm run migrate",
-    "dropMigration": "npx drizzle-kit drop"
+    "dropMigration": "npx drizzle-kit drop",
+    "create:ram_db": "docker run --rm -d --name temp-postgres -e POSTGRES_PASSWORD=root -e PGDATA=/var/lib/postgresql/data -p 5433:5432 --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=512m postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off",
+    "wait:ram_db": "docker exec temp-postgres sh -c \"until pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done\"",
+    "init:test_db": "psql -U postgres -d postgres -h 127.0.0.1 -p 5433 -f src/db/test_ram_db_scripts/initialize_ram_database.sql",
+    "init:db_roles": "psql -U postgres -d monitoring_dashboard_test -h 127.0.0.1 -p 5433 -f src/db/test_ram_db_scripts/initialize_ram_roles.sql",
+    "init:ram_db": "npm run create:ram_db && npm run wait:ram_db && npm run init:test_db && npm run migrate:test && npm run init:db_roles"
   },
   "keywords": [],
   "author": "",

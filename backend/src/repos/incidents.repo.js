@@ -312,3 +312,41 @@ export const endIncidentsVerified = async (candidates, tx = db) => {
 
     return db_response
 }
+
+export const getOpenIncidents = async (tx = db) => {
+    const db_response = await tx
+        .select({
+            monitorId: incidents.monitorId
+        })
+        .from(incidents)
+        .where(isNull(incidents.endedAt))
+
+    return db_response
+}
+
+export const getOpenIncidentsFor = async (candidates, tx = db) => {
+    const candidatesCte = tx
+        .$with('candidates')
+        .as(tx
+            .select({
+                monitorId: sql`x."monitorId"`.as('monitor_id'),
+            })
+            .from(sql`
+                jsonb_to_recordset(${JSON.stringify(candidates)}::jsonb)
+                AS x (
+                    "monitorId" uuid
+                )
+            `)
+        )
+
+    const db_response = await tx
+        .with(candidatesCte)
+        .select({
+            monitorId: incidents.monitorId
+        })
+        .from(incidents)
+        .innerJoin(candidatesCte, sql`${incidents.monitorId} = "candidates"."monitor_id"`)
+        .where(isNull(incidents.endedAt))
+
+    return db_response
+}
