@@ -2,7 +2,7 @@ import { after, afterEach, before, beforeEach, describe, it, mock } from "node:t
 import assert from "node:assert"
 import { mainLoop } from "../src/worker/main.js"
 import { db } from "../src/db/db.js"
-import { alignChecksNow, arbitrary_org_id, clearTable, getChecks, getClosedIncidents, getOpenIncidents, insertChecks_test, insertMonitors, truncateTable, truncateTables } from "../utils/test_utils.js"
+import { alignChecksNow_test, arbitrary_org_id, clearTable_test, getChecks_test, getClosedIncidents_test, getOpenIncidents_test, insertChecks_test, insertMonitors_test, truncateTable_test, truncateTables_test } from "../utils/test_utils.js"
 import { initial_seeding, monitors_seeding } from "../src/db/seed.js"
 import { createRunner } from "../src/worker/tick.js"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -22,9 +22,9 @@ let createLock = () => {
 
 let inserted
 before(async () => {
-    await truncateTables()
+    await truncateTables_test()
     await initial_seeding()
-    inserted = await insertMonitors({
+    inserted = await insertMonitors_test({
         orgId: arbitrary_org_id,
         url: 'https://slowgoogle.com',
     }, {
@@ -64,8 +64,8 @@ const createCheck = async (state, i) => {
 }
 
 beforeEach(async () => {
-    await truncateTable('checks')
-    await alignChecksNow()
+    await truncateTable_test('checks')
+    await alignChecksNow_test()
 })
 
 describe("Every monitor", async () => {
@@ -78,8 +78,8 @@ describe("Every monitor", async () => {
         t.diagnostic(toJSON(tickRes))
         t.diagnostic(toJSON(drainRes))
         assert.strictEqual(tickRes.claimed, inserted.length)
-        assert.strictEqual((await getChecks()).length, inserted.length)
-        assert.strictEqual((await getChecks()).length, drainRes.flushed)
+        assert.strictEqual((await getChecks_test()).length, inserted.length)
+        assert.strictEqual((await getChecks_test()).length, drainRes.flushed)
     })
 
     it("cannot be claimed twice", async (t) => {
@@ -111,7 +111,7 @@ describe("A monitor process", () => {
 
         unlock()
         await runner.drain()
-        assert.strictEqual((await getChecks()).length, 1)
+        assert.strictEqual((await getChecks_test()).length, 1)
     })
 
     it("writes fast checks while slow checks are still running", async (t) => {
@@ -128,19 +128,19 @@ describe("A monitor process", () => {
         t.diagnostic(toJSON(tickRes2))
         assert.strictEqual(tickRes1.claimed, 2)
         assert.strictEqual(tickRes2.flushed, 1)
-        assert.strictEqual((await getChecks()).length, 1)
+        assert.strictEqual((await getChecks_test()).length, 1)
 
         unlock()
         const drainRes = await runner.drain()
         t.diagnostic(toJSON(drainRes))
         assert.strictEqual(drainRes.flushed, 1)
-        assert.strictEqual((await getChecks()).length, inserted.length)
+        assert.strictEqual((await getChecks_test()).length, inserted.length)
     })
 
     it("logs the failed insert", async (t) => {
         const { gate, unlock } = createLock()
         const probeFn = async () => {
-            await truncateTable('monitors')
+            await truncateTable_test('monitors')
             return probeRes()
         }
         const runner = createRunner({ probeFn: probeFn })
@@ -157,16 +157,16 @@ describe("Incident behaviour", () => {
     const runner = createRunner({ probeFn: async ({ url }) => await probeFn(url) })
 
     before(async () => {
-        await truncateTable('monitors')
-        inserted = await insertMonitors({
+        await truncateTable_test('monitors')
+        inserted = await insertMonitors_test({
             orgId: arbitrary_org_id,
             url: 'https://slowgoogle.com',
         })
     })
 
     afterEach(async () => {
-        await clearTable('incidents')
-        await truncateTable('checks')
+        await clearTable_test('incidents')
+        await truncateTable_test('checks')
     })
 
     const sequences = new Map([
@@ -184,7 +184,7 @@ describe("Incident behaviour", () => {
     const runSequence = async (seq, startTimes, endTimes) => {
         const n = Object.values(seq)[0].length
         for (let i = 0; i < n; i++) {
-            await alignChecksNow()
+            await alignChecksNow_test()
             probeFn = async (url) => {
                 return createCheck(seq[url][i], i)
             }
@@ -206,8 +206,8 @@ describe("Incident behaviour", () => {
             await runSequence({
                 "https://slowgoogle.com": seq,
             }, startTimes, endTimes)
-            const openIncidents = await getOpenIncidents()
-            const closedIncidents = await getClosedIncidents()
+            const openIncidents = await getOpenIncidents_test()
+            const closedIncidents = await getClosedIncidents_test()
 
             t.diagnostic(`open: ${toJSON(openIncidents)}`)
             t.diagnostic(`closed: ${toJSON(closedIncidents)}`)
@@ -231,8 +231,8 @@ describe("Incident behaviour", () => {
 
     describe("if two independent monitors open their own incidents", () => {
         before(async () => {
-            await truncateTable('monitors')
-            inserted = await insertMonitors({
+            await truncateTable_test('monitors')
+            inserted = await insertMonitors_test({
                 orgId: arbitrary_org_id,
                 url: 'https://slowgoogle.com',
             }, {
@@ -269,8 +269,8 @@ describe("Incident behaviour", () => {
                     'https://slowgoogle.com': seq1,
                     'https://reddit.com': seq2,
                 }, startTimes, endTimes)
-                const openIncidents = await getOpenIncidents()
-                const closedIncidents = await getClosedIncidents()
+                const openIncidents = await getOpenIncidents_test()
+                const closedIncidents = await getClosedIncidents_test()
 
                 const mon1 = inserted[0].id
                 const mon2 = inserted[1].id
@@ -305,8 +305,8 @@ describe("Incident behaviour", () => {
 
 describe("The main loop", () => {
     before(async () => {
-        await truncateTable('monitors')
-        inserted = await insertMonitors({
+        await truncateTable_test('monitors')
+        inserted = await insertMonitors_test({
             orgId: arbitrary_org_id,
             url: 'https://slowgoogle.com',
         }, {
@@ -346,13 +346,13 @@ describe("The main loop", () => {
             controller.abort()
 
             assert.strictEqual(retires, maxRetries)
-            assert.strictEqual((await getChecks()).length, 0)
+            assert.strictEqual((await getChecks_test()).length, 0)
         }
         finally {
             abortLock.unlock()
         }
         await loop
-        assert.strictEqual((await getChecks()).length, inserted.length)
+        assert.strictEqual((await getChecks_test()).length, inserted.length)
     })
 
     it("retries gracefully in case of tick error", async (t) => {
@@ -404,14 +404,14 @@ describe("The main loop", () => {
             assert.ok(lags[2] >= 2000 - tolerance)
             assert.ok(lags[3] >= 4000 - tolerance)
             assert.ok(lags[4] < lags[3], 'Timer did not rest')
-            assert.strictEqual((await getChecks()).length, 0)
+            assert.strictEqual((await getChecks_test()).length, 0)
         }
         finally {
             abortLock.unlock()
         }
 
         await loop
-        assert.strictEqual((await getChecks()).length, inserted.length)
+        assert.strictEqual((await getChecks_test()).length, inserted.length)
     })
 })
 
