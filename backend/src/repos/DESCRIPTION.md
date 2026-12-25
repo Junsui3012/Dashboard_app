@@ -26,4 +26,4 @@ Here, functions to communicate with the db are defined.
 - `endIncidents` is the function used to simply update the incidents table to close the open incident and then remove the pointer in monitors table to the incident in a single cte.
 - `endIncidentsVerified` is the function used to check whether the latest `MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT` checks are good, and only update if there is currently an incident open for a batch of multiple inserted check rows.
 - `getOpenIncide+nts` is the function used to fetch all the currently open incidents in the incidents table.
-- `getOpenIncidentsFro` is the function used to fetch all the currently open incidents for the provided list of monitors in the incidents table.
+- `getOpenIncidentsFro` is the function used to fetch all the currently open incidents for the provided list of monitors in the incidents table and change the openIncidentId to the correct value.

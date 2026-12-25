@@ -167,12 +167,13 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
 
                 const toStartIncidentMonitors = downChecks.filter(v => !activeIncidentsSet.has(v.monitorId))
                 const toEndIncidentMonitors = upChecks.filter(v => activeIncidentsSet.has(v.monitorId))
+
                 startedIncidentsFor = await startIncidents(toStartIncidentMonitors, tx)
                 endedIncidentsFor.push(...(await endIncidentsVerified(toEndIncidentMonitors, tx)))
             })
         }
         catch (err) {
-            cerr(`Incidents update failed: ${toStartIncidentRows.length} starts, ${toEndIncidentRows.length} ends retired on the next check.`)
+            cerr(`Incidents update failed: ${downChecks.length} starts, ${upChecks.length} ends retired on the next check.`)
             cerr(JSON.stringify(getChain(err), null, 2))
         }
 
