@@ -82,3 +82,7 @@ export const getOpenIncidents_test = async () => {
 export const getClosedIncidents_test = async () => {
     return await db.select().from(incidents).where(isNotNull(incidents.endedAt))
 }
+
+export const insertIncidents_test = async (...vals) => {
+    return await db.insert(incidents).values([...vals]).returning()
+}
