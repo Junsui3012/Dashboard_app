@@ -1,7 +1,7 @@
 import { MAX_WORKERS } from "../../config/worker_config.js"
 import { getChain } from "../../utils/errors.js"
 import { cerr, cout } from "../../utils/logger.js"
-import { db } from "../db/db.js"
+import { workerDb } from "../db/db.js"
 import { mainLoop } from "./main.js"
 
 const workers = MAX_WORKERS
@@ -25,7 +25,7 @@ const workerShutdown = async (reason) => {
 
     try {
         cout('Closing database...')
-        await db.$client.end()
+        await workerDb.$client.end()
     }
     catch (err) {
         cerr('Error closing database: ', JSON.stringify(getChain(err)))

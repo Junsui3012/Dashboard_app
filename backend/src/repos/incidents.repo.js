@@ -1,4 +1,4 @@
-import { and, count, desc, eq, exists, gte, isNull, sql } from "drizzle-orm"
+import { and, count, desc, eq, exists, gte, isNotNull, isNull, sql } from "drizzle-orm"
 import { db } from "../db/db.js"
 import { checks, incidents, monitors } from "../db/schema.js"
 import { MIN_BAD_CHECKS_TO_OPEN_INCIDENT, MIN_GOOD_CHECKS_TO_CLOSE_INCIDENT } from "../../config/worker_config.js"
@@ -309,6 +309,78 @@ export const endIncidentsVerified = async (candidates, tx = db) => {
         .returning({
             id: monitors.id,
         })
+
+    return db_response
+}
+
+export const getOpenIncidents = async (tx = db) => {
+    const db_response = await tx
+        .select({
+            monitorId: incidents.monitorId
+        })
+        .from(incidents)
+        .where(isNull(incidents.endedAt))
+
+    return db_response
+}
+
+export const getOpenIncidentsFor = async (candidates, tx = db) => {
+    if (!candidates.length) return []
+
+    // converts the candidates json into a table
+    const candidatesCte = tx
+        .$with('candidates')
+        .as(tx
+            .select({
+                monitorId: sql`x."monitorId"`.as('monitor_id'),
+            })
+            .from(sql`
+                jsonb_to_recordset(${JSON.stringify(candidates)}::jsonb)
+                AS x (
+                    "monitorId" uuid
+                )
+            `)
+        )
+
+    // maps the monitor's actual state, to the incident id if open, null if not open
+    // (returns null for the left-join when ended_at is not null)
+    const actualCte = tx
+        .$with('actual')
+        .as(tx
+            .select({
+                monitorId: sql`"candidates"."monitor_id"`.as('monitor_id'),
+                incidentId: incidents.id,
+            })
+            .from(candidatesCte)
+            .leftJoin(incidents, and(
+                sql`"candidates"."monitor_id" = "incidents"."monitor_id"`,
+                isNull(incidents.endedAt),
+            ))
+        )
+
+    // repairs the monitors table, only where there's a discrepency, saving useless writes
+    const repairCte = tx
+        .$with('repair')
+        .as(tx
+            .update(monitors)
+            .set({
+                openIncidentId: actualCte.incidentId,
+            })
+            .from(actualCte)
+            .where(and(
+                sql`"monitors"."id" = "actual"."monitor_id"`,
+                sql`"monitors"."open_incident_id" IS DISTINCT FROM "actual"."id"`
+            ))
+        )
+
+    // gets only the monitors which have a currently open incident
+    const db_response = await tx
+        .with(candidatesCte, actualCte, repairCte)
+        .select({
+            monitorId: sql`"actual"."monitor_id"`.as('monitor_id'),
+        })
+        .from(actualCte)
+        .where(isNotNull(actualCte.incidentId))
 
     return db_response
 }

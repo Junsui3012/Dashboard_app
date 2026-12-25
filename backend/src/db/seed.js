@@ -1,25 +1,17 @@
 import { db } from "./db.js"
-import { monitors, orgs, perms, roles } from "./schema.js"
+import { membership, monitors, orgs, perms, roles, users } from "./schema.js"
 import { cout } from "../../utils/logger.js"
 import { ENV_TYPE } from "../../config/env_vars.js"
 import { arbitrary_org_id } from "../../utils/test_utils.js"
 
 const org_id = process.env.ORG_ID
+const user_id = process.env.USER_ID
+const admin_id = process.env.ADMIN_ID
 
 export async function initial_seeding() {
-    await db.insert(orgs)
-        .values([
-            { id: org_id, name: "First Org", },
-        ])
-
-    if (ENV_TYPE === 'test') await db.insert(orgs)
-        .values([
-            { id: arbitrary_org_id, name: "Arbitrary Org", },
-        ])
-
     await db.insert(roles)
         .values([
-            { name: "admin", },
+            { id: admin_id, name: "admin", },
             { name: "editor", },
             { name: "viewer", },
         ])
@@ -35,6 +27,42 @@ export async function initial_seeding() {
             { action: "read", },
         ])
         .onConflictDoNothing({ target: perms.action })
+
+    await db.insert(orgs)
+        .values([
+            { id: org_id, name: "First Org", },
+        ])
+
+    await db.insert(users)
+        .values([
+            {
+                id: process.env.USER_ID,
+                email: 'example@gmail.com',
+                name: 'temp',
+                passwordHash: '12345',
+            }
+        ])
+
+    await db.insert(membership)
+        .values({
+            orgId: org_id,
+            userId: user_id,
+            roleId: admin_id,
+        })
+
+    if (ENV_TYPE === 'test') {
+        await db.insert(orgs)
+            .values([
+                { id: arbitrary_org_id, name: "Arbitrary Org", },
+            ])
+
+        await db.insert(membership)
+            .values({
+                orgId: arbitrary_org_id,
+                userId: user_id,
+                roleId: admin_id,
+            })
+    }
 
     cout("Inserted primary values in db")
 }

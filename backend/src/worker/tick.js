@@ -2,9 +2,9 @@ import { MAX_INFLIGHTS } from "../../config/worker_config.js"
 import { AppError, getChain } from "../../utils/errors.js"
 import { cerr } from "../../utils/logger.js"
 import { probe } from "../checker/probe.js"
-import { db } from "../db/db.js"
+import { workerDb } from "../db/db.js"
 import { insertChecks } from "../repos/checks.repo.js"
-import { endIncidentsVerified, startIncidents } from "../repos/incidents.repo.js"
+import { endIncidents, endIncidentsVerified, getOpenIncidentsFor, startIncidents } from "../repos/incidents.repo.js"
 import { claimDueMonitors } from "../repos/monitors.repo.js"
 
 // Probes without the risk of throwing and crashing the entire program.
@@ -98,8 +98,7 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
     const inFlight = new Set() // Stores in flight probes so that we aren't waiting for the url to respond.
     let buffer = [] // Stores the rows returned by probes.
     let lags = [] // Stores the time difference between the scheduled time and the actual start time.
-    let toStartIncidents = [] // stores rows for which we have to start the incident.
-    let toEndIncidents = [] // stores rows for which we have to end the incident.
+    let toEndIncidentIds = [] // stores the incident ids.
 
     // This function takes the monitor to run and starts it, puts it in the in flight tracker
     // and attaches a self removal on completion. This allows us to quickly start the next monitor
@@ -114,18 +113,9 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
             if (!result) return
             const checkRow = toCheckRow(monitor, result)
             buffer.push(checkRow)
-            if (monitor.openIncidentId === null && result.status === 'bad') {
-                toStartIncidents.push({
-                    monitorId: checkRow.monitorId,
-                    checkedAt: checkRow.checkedAt,
-                    errorType: checkRow.errorType,
-                    httpStatus: checkRow.httpStatus,
-                    errorMessage: checkRow.errorMessage,
-                })
-            }
-            else if (monitor.openIncidentId !== null && result.status === 'ok') {
-                toEndIncidents.push({
-                    monitorId: checkRow.monitorId,
+            if (monitor.openIncidentId !== null && result.status === 'ok') {
+                toEndIncidentIds.push({
+                    incidentId: monitor.openIncidentId,
                     checkedAt: checkRow.checkedAt,
                 })
             }
@@ -143,12 +133,22 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
     const flushBuffer = async () => {
         if (buffer.length === 0) return { count: 0 }
         const rows = buffer; buffer = []
-        const toStartIncidentRows = toStartIncidents; toStartIncidents = []
-        const toEndIncidentRows = toEndIncidents; toEndIncidents = []
+        const upChecks = (rows.filter(r => r.status === 'ok')).map(val => ({
+            monitorId: val.monitorId,
+            checkedAt: val.checkedAt,
+        }))
+        const downChecks = (rows.filter(r => r.status === 'bad')).map(val => ({
+            monitorId: val.monitorId,
+            checkedAt: val.checkedAt,
+            errorType: val.errorType,
+            httpStatus: val.httpStatus,
+            errorMessage: val.errorMessage,
+        }))
+        const incidentIds = toEndIncidentIds; toEndIncidentIds = []
         const l = lags; lags = []
         let checksInserted
         try {
-            checksInserted = await insertChecks(rows, db)
+            checksInserted = await insertChecks(rows, workerDb)
         }
         catch (err) {
             cerr(`Rows insert failed: Lost ${rows.length} checks.`)
@@ -158,13 +158,22 @@ export const createRunner = ({ maxInFlights = MAX_INFLIGHTS, probeFn = safeProbe
 
         let startedIncidentsFor = [], endedIncidentsFor = []
         try {
-            await db.transaction(async (tx) => {
-                startedIncidentsFor = await startIncidents(toStartIncidentRows, tx)
-                endedIncidentsFor = await endIncidentsVerified(toEndIncidentRows, tx)
+            await workerDb.transaction(async (tx) => {
+                endedIncidentsFor = await endIncidents(incidentIds, tx)
+
+                const allMonitors = rows.map(v => ({ monitorId: v.monitorId }))
+                const activeIncidents = await getOpenIncidentsFor(allMonitors, tx)
+                const activeIncidentsSet = new Set(activeIncidents.map(v => v.monitorId))
+
+                const toStartIncidentMonitors = downChecks.filter(v => !activeIncidentsSet.has(v.monitorId))
+                const toEndIncidentMonitors = upChecks.filter(v => activeIncidentsSet.has(v.monitorId))
+
+                startedIncidentsFor = await startIncidents(toStartIncidentMonitors, tx)
+                endedIncidentsFor.push(...(await endIncidentsVerified(toEndIncidentMonitors, tx)))
             })
         }
         catch (err) {
-            cerr(`Incidents update failed: ${toStartIncidentRows.length} starts, ${toEndIncidentRows.length} ends retired on the next check.`)
+            cerr(`Incidents update failed: ${downChecks.length} starts, ${upChecks.length} ends retired on the next check.`)
             cerr(JSON.stringify(getChain(err), null, 2))
         }
 
