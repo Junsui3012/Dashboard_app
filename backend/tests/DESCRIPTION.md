@@ -27,9 +27,29 @@ Here we define the various test and edge cases to automate validation and proper
 - We have a suite for testing the `DELETE /:id` route operations.
   * Tests 404 NOT FOUND when trying to `DELETE /:id` another organization's monitor.
   * Tests `DELETE /:id` if an organization can safely delete a monitor.
-- We have a suite for testing the `PATCH /:id/new_url` route operations.
-  * Tests `PATCH /:id/new_url` if an organization can change the url of a monitor.
-  * Tests 404 NOT FOUND when trying to `PATCH /:id/new_url` another organizations's monitor.
+- We have a suite for testing the `PATCH /:id` route operations.
+  * We have a sub-suite to classify url updates in one place.
+    - Tests `PATCH /:id` if a request can change the url of a monitor.
+    - Tests `PATCH /:id` if a request rejects an invalid url.
+    - Tests `PATCH /:id` if a request rejects a SSRF url.
+  * We have a sub-suite to classify interval and timeout updates in one place.
+    - Tests `PATCH /:id` if a request can change the interval and timeout.
+    - Tests `PATCH /:id` if a request can handle below minimum values for interval and timeout.
+    - Tests `PATCH /:id` if a request can handle above maximum values for interval and timeout.
+    - Tests `PATCH /:id` if a request can handle decimal values with .0 for interval and timeout.
+    - Tests `PATCH /:id` if a request can handle string values for interval and timeout.
+    - Tests `PATCH /:id` if a request can handle scientific string values for interval and timeout.
+    - Tests `PATCH /:id` if a request can handle hex string values for interval and timeout.
+    - Tests `PATCH /:id` if a request can accept timeout = \(interval / 2\) for interval and timeout.
+    - Tests `PATCH /:id` if a request rejects arbitrary decimals for interval and timeout.
+    - Tests `PATCH /:id` if a request rejects other input types for interval and timeout.
+    - Tests `PATCH /:id` if a request rejects timeout > \(interval / 2\) interval and timeout.
+  * We have a sub-suite to classify disabled and strict success updates in one place.
+    - Tests `PATCH /:id` if a request can change disabled and strict success.
+    - Tests `PATCH /:id` if a request can handle string values for disabled and strict success.
+    - Tests `PATCH /:id` if a request rejects arbitrary string values for disabled and strict success.
+    - Tests `PATCH /:id` if a request rejects other input types for disabled and strict success.
+  * Tests 404 NOT FOUND when trying to `PATCH /:id` another organizations's monitor.
 - We close the connection with after so our tests can move forward.
 
 ## 3_probe_function.test.js
@@ -86,6 +106,7 @@ Here we define the various test and edge cases to automate validation and proper
 
 ## 5_incidents.test.js
 - Tests the incident behaviour and whether it can handle and fix drifting cases.
+- *Important: need to implement test for change of url during an incident. behaviour not decided yet, that's no test for now. when done, change this line in the monitors route DESCRIPTION.md as well.
 - before we begin any tests, we create a before function to wipe the entire database once and then insert two sample monitors to test, we do this only once and for every subsequent test, we simply set the `next_check_at` time back to now instead of deleting and inserting over and over.
 - We also create a `times` object in order to get times statically when checking starting or ending times of incidents and making sure they align. `createCheck` is a function especially created for inserting checks for the incidents testing.
 - We have a suite for testing the Incident behaviour.

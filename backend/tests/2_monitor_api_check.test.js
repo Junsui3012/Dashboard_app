@@ -182,28 +182,382 @@ describe('The DELETE /:id monitor route', () => {
     })
 })
 
-describe('The PATCH /:id/new_url monitor route', () => {
-    it('can update existing monitors', async (t) => {
-        const data = {
-            url: 'https://google.com'
-        }
+describe('The PATCH /:id monitor route', () => {
+    describe("when updating the url", () => {
+        it('can update existing monitor url', async (t) => {
+            const data = {
+                url: 'https://google.com'
+            }
+            const db_before = await getMonitor_test(main_rec.id)
 
-        const response = await api.patch(`${base_url}/${main_rec.id}/new_url`)
-            .send(data)
-            .expect(200)
-            .expect('content-type', /application\/json/)
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
 
-        const db_record = await getMonitor_test(main_rec.id)
+            const db_after = await getMonitor_test(main_rec.id)
 
-        assert.deepStrictEqual(response.body, toJSON(db_record))
-        assert.strictEqual(response.body.url, data.url)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+            assert.strictEqual(response.body.url, data.url)
 
-        t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('rejects patching an invalid value', async (t) => {
+            const data = {
+                url: 'yellow',
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(400)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.deepStrictEqual(db_before, db_after)
+            assert.strictEqual(response.body.status, 'error')
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('rejects patching an SSRF prone value', async (t) => {
+            process.env.ENV_TYPE = 'dev'
+
+            const data = {
+                url: 'http://127.0.0.1',
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(400)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            process.env.ENV_TYPE = 'test'
+
+            assert.deepStrictEqual(db_before, db_after)
+            assert.strictEqual(response.body.status, 'error')
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+    })
+
+    describe('when updating the interval seconds and timeout ms', () => {
+        it('can set to an arbitrary value', async (t) => {
+            const data = {
+                intervalSec: 123,
+                timeoutMs: 1897
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.intervalSec, 123)
+            assert.strictEqual(response.body.timeoutMs, 1897)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('can handle a value below minimum', async (t) => {
+            const data = {
+                intervalSec: 1,
+                timeoutMs: 1,
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.intervalSec, 60)
+            assert.strictEqual(response.body.timeoutMs, 1000)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('can handle a value above maximum', async (t) => {
+            const data = {
+                intervalSec: 100_000,
+                timeoutMs: 100_000,
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.intervalSec, 86_400)
+            assert.strictEqual(response.body.timeoutMs, 60_000)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('can handle a decimal value with .0', async (t) => {
+            const data = {
+                intervalSec: 100.0,
+                timeoutMs: 5010.0,
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.intervalSec, 100)
+            assert.strictEqual(response.body.timeoutMs, 5010)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('can handle a string value', async (t) => {
+            const data = {
+                intervalSec: '123',
+                timeoutMs: '4321',
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.intervalSec, 123)
+            assert.strictEqual(response.body.timeoutMs, 4321)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('can handle a scientific string value', async (t) => {
+            const data = {
+                intervalSec: '1e3',
+                timeoutMs: '2e4',
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.intervalSec, 1000)
+            assert.strictEqual(response.body.timeoutMs, 20_000)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('can handle a hex string value', async (t) => {
+            const data = {
+                intervalSec: '0x3d',
+                timeoutMs: '0x4E20',
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.intervalSec, 61)
+            assert.strictEqual(response.body.timeoutMs, 20_000)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('accepts timeout = (interval / 2)', async (t) => {
+            const data = {
+                intervalSec: 80,
+                timeoutMs: 40_000,
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.intervalSec, 80)
+            assert.strictEqual(response.body.timeoutMs, 40_000)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('rejects an arbitrary decimal value', async (t) => {
+            const data = {
+                timeoutMs: 100.5,
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(400)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.status, 'error')
+            assert.deepStrictEqual(db_before, db_after)
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('rejects any other kind of value', async (t) => {
+            const data = {
+                intervalSec: new Date(),
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(400)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.deepStrictEqual(db_before, db_after)
+            assert.strictEqual(response.body.status, 'error')
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('rejects timeout > (interval / 2)', async (t) => {
+            const data = {
+                intervalSec: 80,
+                timeoutMs: 40_001,
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(400)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.deepStrictEqual(db_before, db_after)
+            assert.strictEqual(response.body.status, 'error')
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+    })
+
+    describe('when updating the boolean flags', () => {
+        it('can set to a valid boolean', async (t) => {
+            const data = {
+                disabled: true,
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.disabled, true)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('can handle a string value', async (t) => {
+            const data = {
+                strictSuccess: 'true',
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(200)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.strictEqual(response.body.strictSuccess, true)
+            assert.deepStrictEqual(response.body, toJSON(db_after))
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('rejects an arbitrary string', async (t) => {
+            const data = {
+                disabled: 'monday',
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(400)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.deepStrictEqual(db_before, db_after)
+            assert.strictEqual(response.body.status, 'error')
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
+
+        it('rejects any other kind of value', async (t) => {
+            const data = {
+                strictSuccess: 0,
+            }
+            const db_before = await getMonitor_test(main_rec.id)
+
+            const response = await api.patch(`${base_url}/${main_rec.id}`)
+                .send(data)
+                .expect(400)
+                .expect('content-type', /application\/json/)
+
+            const db_after = await getMonitor_test(main_rec.id)
+
+            assert.deepStrictEqual(db_before, db_after)
+            assert.strictEqual(response.body.status, 'error')
+
+            t.diagnostic(`${JSON.stringify(response.body, null, 2)}`)
+        })
     })
 
     it('throws when trying to patch/update from different organization', async (t) => {
-        const response = await api.patch(`${base_url}/${other_rec.id}/new_url`)
-            .send({ url: 'https://bing.com/' })
+        const response = await api.patch(`${base_url}/${other_rec.id}`)
+            .send({
+                url: 'https://bing.com/',
+                intervalSec: 120,
+            })
             .expect(404)
             .expect('content-type', /application\/json/)
 

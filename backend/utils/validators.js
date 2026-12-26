@@ -1,6 +1,5 @@
 import { parse } from "tldts"
 import { AppError } from "./errors.js"
-import { ENV_TYPE } from "../config/env_vars.js"
 
 export const validateUrl = (url) => {
     try {
@@ -28,7 +27,7 @@ export const validateUrl = (url) => {
             .replace(/\.+$/, '')
 
         // hostname must be a known public TLD
-        const allowLocal = ENV_TYPE === 'test' &&
+        const allowLocal = process.env.ENV_TYPE === 'test' &&
             (['localhost', '127.0.0.1', '[::1]'].includes(hostname) || /^\S+\.invalid$/.test(hostname))
         if (!allowLocal) {
             const { domain, isIcann, isSpecialUse } = parse(hostname, { detectSpecialUse: true })
