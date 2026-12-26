@@ -7,6 +7,7 @@ import { AppError } from "../../utils/errors.js"
 import { withUserId } from "../db/guc.js"
 import { fakeAuth } from "../../middlewares/fake_auth.js"
 import { deleteMonitor, getMonitor, getMonitors, insertMonitor } from "../repos/monitors.repo.js"
+import { validateBoolean, validateIntervalSeconds, validateTimeoutMs } from "../../utils/validators.js"
 
 const monitorRouter = express.Router()
 
@@ -54,18 +55,18 @@ monitorRouter.get("/:id", async (req, res) => {
 // adds new monitor for the organization
 monitorRouter.post("/", bodyUrlChecker, async (req, res) => {
     const body = req.body
+    const args = {
+        orgId: res.locals.orgId,
+        url: body.url,
+        disabled: validateBoolean(body.disabled),
+        intervalSec: validateIntervalSeconds(body.intervalSec),
+        timeoutMs: validateTimeoutMs(body.timeoutMs),
+        strictSuccess: validateBoolean(body.strictSuccess)
+    }
     const [new_monitor] = await withUserId(
         req.user,
         async (tx) =>
-            insertMonitor({
-                orgId: res.locals.orgId,
-                url: body.url,
-                disabled: body.disabled,
-                intervalSec: body.intervalSeconds,
-                timeoutMs: body.timeoutMs,
-                createdAt: body.createdAt,
-                strictSuccess: body.strictSuccess,
-            }, tx)
+            insertMonitor(args, tx)
     )
 
     return res.status(201).json(new_monitor)

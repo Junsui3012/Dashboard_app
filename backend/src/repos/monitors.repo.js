@@ -61,7 +61,6 @@ export const getMonitor = async (params, tx = db) => {
  * @param {boolean} params.disabled
  * @param {number} params.intervalSec
  * @param {number} params.timeoutMs
- * @param {Date|string} params.createdAt
  * @param {boolean} params.strictSuccess
  */
 export const insertMonitor = async (params, tx = db) => {
@@ -73,7 +72,6 @@ export const insertMonitor = async (params, tx = db) => {
             disabled: params.disabled,
             intervalSec: params.intervalSec,
             timeoutMs: params.timeoutMs,
-            createdAt: params.createdAt,
             strictSuccess: params.strictSuccess,
         })
         .returning()

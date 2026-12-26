@@ -26,9 +26,9 @@ export const validateUrl = (url) => {
         const hostname = urlObj.hostname
             .toLowerCase()
             .replace(/\.+$/, '')
-        
+
         // hostname must be a known public TLD
-        const allowLocal = ENV_TYPE === 'test' && 
+        const allowLocal = ENV_TYPE === 'test' &&
             (['localhost', '127.0.0.1', '[::1]'].includes(hostname) || /^\S+\.invalid$/.test(hostname))
         if (!allowLocal) {
             const { domain, isIcann, isSpecialUse } = parse(hostname, { detectSpecialUse: true })
@@ -45,4 +45,52 @@ export const validateUrl = (url) => {
     catch (err) {
         throw new AppError(`Bad URL`, { status: 400, code: "INVALID_INPUT", source: err })
     }
+}
+
+export const clampRange = (num, low, high) => {
+    if (num > high) return high
+    else if (num < low) return low
+    else return num
+}
+
+export const validateIntervalSeconds = (seconds) => {
+    let num
+
+    if (typeof seconds === 'string') {
+        num = seconds.trim()
+        if (num === '') return undefined
+    }
+    else if (typeof seconds !== 'number') return undefined
+
+    num = Number(num)
+
+    if (!Number.isSafeInteger(num)) return undefined
+
+    return clampRange(num, 60_000, 86_400)
+}
+
+export const validateTimeoutMs = (ms) => {
+    let num
+
+    if (typeof ms === 'string') {
+        num = ms.trim()
+        if (num === '') return undefined
+    }
+    else if (typeof ms !== 'number') return undefined
+
+    num = Number(num)
+
+    if (!Number.isSafeInteger(num)) return undefined
+
+    return clampRange(num, 1000, 60_000)
+}
+
+export const validateBoolean = (val) => {
+    if (typeof val === 'boolean') return val
+    else if (typeof val === 'string') {
+        val = val.trim().toLowerCase()
+        if (val === 'true') return true
+        if (val === 'false') return false
+    }
+    else return undefined
 }
