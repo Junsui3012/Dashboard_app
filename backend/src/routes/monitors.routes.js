@@ -6,6 +6,7 @@ import { bodyUrlChecker, orgIdHandler } from "../../middlewares/monitor_handlers
 import { AppError } from "../../utils/errors.js"
 import { withUserId } from "../db/guc.js"
 import { fakeAuth } from "../../middlewares/fake_auth.js"
+import { deleteMonitor, getMonitor, getMonitors, insertMonitor } from "../repos/monitors.repo.js"
 
 const monitorRouter = express.Router()
 
@@ -16,7 +17,7 @@ monitorRouter.use(orgIdHandler)
 monitorRouter.use(fakeAuth)
 
 // checks if ID is provided
-monitorRouter.param("id", (req, res, next, id) => {
+monitorRouter.param("id", async (req, res, next, id) => {
     const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
     if (!ID_RE.test(id)) throw new AppError(`Invalid id format: ${id}`, { status: 400, code: "INVALID_INPUT" })
     return next()
@@ -25,8 +26,11 @@ monitorRouter.param("id", (req, res, next, id) => {
 // gets all monitors registered by the organization
 monitorRouter.get("/", async (req, res) => {
     const db_result = await withUserId(
-        req.get('x-test-user-id'),
-        async (tx) => tx.select().from(monitors).where(eq(monitors.orgId, res.locals.orgId))
+        req.user,
+        async (tx) =>
+            getMonitors({
+                orgId: res.locals.orgId,
+            }, tx)
     )
 
     return res.json(db_result)
@@ -34,13 +38,15 @@ monitorRouter.get("/", async (req, res) => {
 
 // gets one specific monitor as long as it's registered by the organization
 monitorRouter.get("/:id", async (req, res) => {
-    const monitor_id = req.params.id
     const db_result = await withUserId(
-        req.get('x-test-user-id'),
-        async (tx) => tx.select()
-            .from(monitors)
-            .where(and(eq(monitors.orgId, res.locals.orgId), eq(monitors.id, monitor_id)))
+        req.user,
+        async (tx) =>
+            getMonitor({
+                orgId: res.locals.orgId,
+                monitorId: req.params.id,
+            }, tx)
     )
+
     if (db_result.length === 0) throw new AppError(`Monitor not found`, { status: 404, code: "NOT_FOUND" })
     return res.json(db_result[0])
 })
@@ -49,19 +55,17 @@ monitorRouter.get("/:id", async (req, res) => {
 monitorRouter.post("/", bodyUrlChecker, async (req, res) => {
     const body = req.body
     const [new_monitor] = await withUserId(
-        req.get('x-test-user-id'),
+        req.user,
         async (tx) =>
-            tx.insert(monitors)
-                .values({
-                    orgId: res.locals.orgId,
-                    url: body.url,
-                    disabled: body.disabled,
-                    intervalSec: body.interval_seconds,
-                    timeoutMs: body.timeout_ms,
-                    createdAt: body.created_at,
-                    strictSuccess: body.strictSuccess,
-                })
-                .returning()
+            insertMonitor({
+                orgId: res.locals.orgId,
+                url: body.url,
+                disabled: body.disabled,
+                intervalSec: body.intervalSeconds,
+                timeoutMs: body.timeoutMs,
+                createdAt: body.createdAt,
+                strictSuccess: body.strictSuccess,
+            }, tx)
     )
 
     return res.status(201).json(new_monitor)
@@ -69,17 +73,13 @@ monitorRouter.post("/", bodyUrlChecker, async (req, res) => {
 
 // attempts to delete a monitor within an organization
 monitorRouter.delete("/:id", async (req, res) => {
-    const monitor_id = req.params.id
     const deleted = await withUserId(
-        req.get('x-test-user-id'),
+        req.user,
         async (tx) =>
-            tx.delete(monitors)
-                .where(and(eq(monitors.id, monitor_id), eq(monitors.orgId, res.locals.orgId)))
-                .returning({
-                    id: monitors.id,
-                    orgId: monitors.orgId,
-                    url: monitors.url,
-                })
+            deleteMonitor({
+                orgId: res.locals.orgId,
+                monitorId: req.params.id,
+            })
     )
 
     if (deleted.length === 0) throw new AppError(`Monitor not found`, { status: 404, code: "NOT_FOUND" })
@@ -91,7 +91,7 @@ monitorRouter.patch('/:id/new_url', bodyUrlChecker, async (req, res) => {
     const body = req.body
     const monitor_id = req.params.id
     const updated = await withUserId(
-        req.get('x-test-user-id'),
+        req.user,
         async (tx) =>
             tx.update(monitors)
                 .set({

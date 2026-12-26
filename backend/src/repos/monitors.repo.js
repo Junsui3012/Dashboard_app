@@ -1,5 +1,7 @@
-import { sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { db } from "../db/db.js"
+import { withUserId } from "../db/guc.js"
+import { monitors } from "../db/schema.js"
 
 export const claimDueMonitors = async (batch = 5, tx = db) => {
     const db_response = await tx.execute(sql`
@@ -24,4 +26,74 @@ export const claimDueMonitors = async (batch = 5, tx = db) => {
         `)
 
     return db_response
+}
+
+/**
+ * @param {Object} params 
+ * @param {string} params.orgId
+ */
+export const getMonitors = async (params, tx = db) => {
+    return await tx
+        .select()
+        .from(monitors)
+        .where(eq(monitors.orgId, params.orgId))
+}
+
+/**
+ * @param {Object} params 
+ * @param {string} params.orgId
+ * @param {string} params.monitorId
+ */
+export const getMonitor = async (params, tx = db) => {
+    return await tx
+        .select()
+        .from(monitors)
+        .where(and(
+            eq(monitors.orgId, params.orgId),
+            eq(monitors.id, params.monitorId),
+        ))
+}
+
+/**
+ * @param {Object} params 
+ * @param {string} params.orgId
+ * @param {string} params.url
+ * @param {boolean} params.disabled
+ * @param {number} params.intervalSec
+ * @param {number} params.timeoutMs
+ * @param {Date|string} params.createdAt
+ * @param {boolean} params.strictSuccess
+ */
+export const insertMonitor = async (params, tx = db) => {
+    return await tx
+        .insert(monitors)
+        .values({
+            orgId: params.orgId,
+            url: params.url,
+            disabled: params.disabled,
+            intervalSec: params.intervalSec,
+            timeoutMs: params.timeoutMs,
+            createdAt: params.createdAt,
+            strictSuccess: params.strictSuccess,
+        })
+        .returning()
+}
+
+/**
+ * @param {Object} params 
+ * @param {string} params.orgId
+ * @param {string} params.monitorId
+ */
+export const deleteMonitor = async (params, tx = db) => {
+    return await tx
+        .delete(monitors)
+        .where(and(
+            eq(monitors.id, params.monitorId),
+            eq(monitors.orgId, params.orgId),
+        ))
+        .returning({
+            id: monitors.id,
+            orgId: monitors.orgId,
+            url: monitors.url,
+        })
 }

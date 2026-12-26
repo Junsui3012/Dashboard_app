@@ -17,6 +17,10 @@ Here, functions to communicate with the db are defined.
     1. Prevent thundering herd when many monitors see the same url set at the same time.
     2. Keep the average check time consistent with &plusmn;.
   * Finally, we return the updated row information\(id, url, timeoutMs, strictSuccess, dueAt, openIncidentId) for our probe ticks.
+- `getMonitors` is a function that takes the organization id as a parameter and returns all the monitors in that organization.
+- `getMonitor` is a function that takes the organization id and the monitor id as parameters and returns the monitor retreived.
+- `insertMonitor` is a function that takes the required parameters such as `orgId`, `url`, `disabled`, `intervalSec`, `timeoutMs`, `createdAt` and `strictSuccess` values from the user.
+- `deleteMonitor` is a function that takes the organization id and monitor id to delete the monitor from the database.
 
 ## incidents.repo.js
 - This file is used to provide functions for interacting with the incidents database.
