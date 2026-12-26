@@ -58,10 +58,10 @@ export const getMonitor = async (params, tx = db) => {
  * @param {Object} params 
  * @param {string} params.orgId
  * @param {string} params.url
- * @param {boolean} params.disabled
- * @param {number} params.intervalSec
- * @param {number} params.timeoutMs
- * @param {boolean} params.strictSuccess
+ * @param {boolean} [params.disabled]
+ * @param {number} [params.intervalSec]
+ * @param {number} [params.timeoutMs]
+ * @param {boolean} [params.strictSuccess]
  */
 export const insertMonitor = async (params, tx = db) => {
     return await tx
@@ -94,4 +94,30 @@ export const deleteMonitor = async (params, tx = db) => {
             orgId: monitors.orgId,
             url: monitors.url,
         })
+}
+
+/**
+ * @param {Object} params 
+ * @param {string} params.orgId
+ * @param {string} params.monitorId
+ * @param {string} [params.url]
+ * @param {number} [params.intervalSec]
+ * @param {number} [params.timeoutMs]
+ * @param {boolean} [params.disabled]
+ * @param {boolean} [params.strictSuccess]
+ */
+export const patchMonitor = async (params, tx = db) => {
+    return await tx.update(monitors)
+        .set({
+            url: params.url,
+            intervalSec: params.intervalSec,
+            timeoutMs: params.timeoutMs,
+            disabled: params.disabled,
+            strictSuccess: params.strictSuccess,
+        })
+        .where(and(
+            eq(monitors.orgId, params.orgId),
+            eq(monitors.id, params.monitorId),
+        ))
+        .returning()
 }

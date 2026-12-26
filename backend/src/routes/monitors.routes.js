@@ -1,12 +1,9 @@
 import express from "express"
-import { db } from "../db/db.js"
-import { monitors } from "../db/schema.js"
-import { and, eq } from "drizzle-orm"
-import { bodyUrlChecker, orgIdHandler } from "../../middlewares/monitor_handlers.js"
+import { bodyUrlChecker, orgIdHandler, patchBodyHandler } from "../../middlewares/monitor_handlers.js"
 import { AppError } from "../../utils/errors.js"
 import { withUserId } from "../db/guc.js"
 import { fakeAuth } from "../../middlewares/fake_auth.js"
-import { deleteMonitor, getMonitor, getMonitors, insertMonitor } from "../repos/monitors.repo.js"
+import { deleteMonitor, getMonitor, getMonitors, insertMonitor, patchMonitor } from "../repos/monitors.repo.js"
 import { validateBoolean, validateIntervalSeconds, validateTimeoutMs } from "../../utils/validators.js"
 
 const monitorRouter = express.Router()
@@ -61,7 +58,7 @@ monitorRouter.post("/", bodyUrlChecker, async (req, res) => {
         disabled: validateBoolean(body.disabled),
         intervalSec: validateIntervalSeconds(body.intervalSec),
         timeoutMs: validateTimeoutMs(body.timeoutMs),
-        strictSuccess: validateBoolean(body.strictSuccess)
+        strictSuccess: validateBoolean(body.strictSuccess),
     }
     const [new_monitor] = await withUserId(
         req.user,
@@ -88,18 +85,21 @@ monitorRouter.delete("/:id", async (req, res) => {
 })
 
 // attempts to change the url within an organization
-monitorRouter.patch('/:id/new_url', bodyUrlChecker, async (req, res) => {
+monitorRouter.patch('/:id', patchBodyHandler, async (req, res) => {
     const body = req.body
-    const monitor_id = req.params.id
+    const args = {
+        orgId: res.locals.orgId,
+        monitorId: req.params.id,
+        url: body.url,
+        disabled: body.disabled,
+        intervalSec: body.intervalSec,
+        timeoutMs: body.timeoutMs,
+        strictSuccess: body.strictSuccess,
+    }
     const updated = await withUserId(
         req.user,
         async (tx) =>
-            tx.update(monitors)
-                .set({
-                    url: body.url,
-                })
-                .where(and(eq(monitors.orgId, res.locals.orgId), eq(monitors.id, monitor_id)))
-                .returning()
+            patchMonitor(args, tx)
     )
 
     if (updated.length === 0) throw new AppError(`Monitor not found`, { status: 404, code: "NOT_FOUND" })

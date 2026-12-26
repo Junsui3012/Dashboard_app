@@ -54,29 +54,29 @@ export const clampRange = (num, low, high) => {
 }
 
 export const validateIntervalSeconds = (seconds) => {
-    let num
+    let num = seconds
 
-    if (typeof seconds === 'string') {
-        num = seconds.trim()
+    if (typeof num === 'string') {
+        num = num.trim()
         if (num === '') return undefined
     }
-    else if (typeof seconds !== 'number') return undefined
+    else if (typeof num !== 'number') return undefined
 
     num = Number(num)
 
     if (!Number.isSafeInteger(num)) return undefined
 
-    return clampRange(num, 60_000, 86_400)
+    return clampRange(num, 60, 86_400)
 }
 
 export const validateTimeoutMs = (ms) => {
-    let num
+    let num = ms
 
-    if (typeof ms === 'string') {
-        num = ms.trim()
+    if (typeof num === 'string') {
+        num = num.trim()
         if (num === '') return undefined
     }
-    else if (typeof ms !== 'number') return undefined
+    else if (typeof num !== 'number') return undefined
 
     num = Number(num)
 

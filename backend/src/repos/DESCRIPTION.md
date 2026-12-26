@@ -21,6 +21,7 @@ Here, functions to communicate with the db are defined.
 - `getMonitor` is a function that takes the organization id and the monitor id as parameters and returns the monitor retreived.
 - `insertMonitor` is a function that takes the required parameters such as `orgId`, `url`, `disabled`, `intervalSec`, `timeoutMs`, `createdAt` and `strictSuccess` values from the user.
 - `deleteMonitor` is a function that takes the organization id and monitor id to delete the monitor from the database.
+- `patchMonitor` is a function that takes the organization id and monitor id along with the setting parameters like url, interval seconds, timeout ms, disabled and strict success to update the monitor configuration.
 
 ## incidents.repo.js
 - This file is used to provide functions for interacting with the incidents database.

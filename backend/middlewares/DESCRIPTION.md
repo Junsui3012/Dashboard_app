@@ -20,6 +20,7 @@ The middlewares that are to be used in our application is defined here.
 - Handles the repeating as well as primary logic for the /api/monitors route.
 - `orgIdHandler` extracts the client's affiliated organization id. *currently uses the orgId stored in .env for developement purposes until auth and RBAC is implemented.
 - `bodyUrlChecker` checks if the body contains a valid url for routes that require the url field.
+- `patchBodyHandler` verifies the request body fields required for updating the monitor details and settings.
 
 ## fake_auth.js
 - Temporary file for simulating authentication of user for interacting with the application.
