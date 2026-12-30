@@ -8,6 +8,7 @@
     "test": "set ENV_TYPE=test&& node --test --test-concurrency=1",
     "test:only": "npm test -- --test-only",
     "start": "node --watch index.js",
+    "start:workers": "node src/worker/index.js",
     "generate": "npx drizzle-kit generate",
     "migrate": "npx drizzle-kit migrate",
     "migrate:test": "set ENV_TYPE=test&& npm run migrate",
