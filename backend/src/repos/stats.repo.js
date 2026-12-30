@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm"
+import { and, desc, eq, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
 import { db } from "../db/db.js"
 import { checks, incidents, monitors } from "../db/schema.js"
 import { AppError } from "../../utils/errors.js"
@@ -26,6 +26,8 @@ const getMonitorMetadataCte = (monitorId, orgId, tx = db) => tx
             intervalSec: monitors.intervalSec,
             timeoutMs: monitors.timeoutMs,
             strictSuccess: monitors.strictSuccess,
+            openIncidentId: monitors.openIncidentId,
+            disabled: monitors.disabled,
         })
         .from(monitors)
         .where(and(
@@ -37,13 +39,13 @@ const getMonitorMetadataCte = (monitorId, orgId, tx = db) => tx
 /**
  * @param {Object} params
  * @param {number} params.periodSeconds
- * @param {number} params.before
+ * @param {number} [params.before=0]
  * @param {string} params.monitorId
  * @param {string} params.orgId
  */
 export const getStats = async (params, tx = db) => {
-    const upperLimit = sql`NOW() - ${params.before} * INTERVAL '1 second'`
-    const periodSeconds = params.periodSeconds
+    const { before = 0, periodSeconds, monitorId, orgId } = params
+    const upperLimit = sql`NOW() - ${before} * INTERVAL '1 second'`
     const lowerLimit = sql`${upperLimit} - ${periodSeconds} * INTERVAL '1 second'`
 
     const scopedChecksCte = getScopedChecksCte(lowerLimit, upperLimit, params.monitorId, tx)
@@ -66,7 +68,7 @@ export const getStats = async (params, tx = db) => {
         .as(tx
             .select()
             .from(checks)
-            .where(eq(checks.monitorId, params.monitorId))
+            .where(eq(checks.monitorId, monitorId))
             .orderBy(desc(checks.checkedAt))
             .limit(1)
         )
@@ -77,7 +79,7 @@ export const getStats = async (params, tx = db) => {
             .select()
             .from(incidents)
             .where(and(
-                eq(incidents.monitorId, params.monitorId),
+                eq(incidents.monitorId, monitorId),
                 lt(incidents.startedAt, sql`${upperLimit}`),
                 or(
                     isNull(incidents.endedAt),
@@ -88,7 +90,7 @@ export const getStats = async (params, tx = db) => {
             .limit(1)
         )
 
-    const monitorMetaCte = getMonitorMetadataCte(params.monitorId, params.orgId, tx)
+    const monitorMetaCte = getMonitorMetadataCte(monitorId, orgId, tx)
 
     const db_response = await tx
         .with(scopedChecksCte, statsCte, latestCheckCte, lastIncidentCte, monitorMetaCte)
@@ -98,8 +100,10 @@ export const getStats = async (params, tx = db) => {
                 url: monitorMetaCte.url,
                 timeoutMs: monitorMetaCte.timeoutMs,
                 strictSuccess: monitorMetaCte.strictSuccess,
+                disabled: monitorMetaCte.disabled,
                 organizationId: monitorMetaCte.orgId,
                 intervalSeconds: monitorMetaCte.intervalSec,
+                openIncidentId: monitorMetaCte.openIncidentId,
             },
             p50: sql`${statsCte.percentiles}[1]`.mapWith(v => Math.round(Number(v))),
             p95: sql`${statsCte.percentiles}[2]`.mapWith(v => Math.round(Number(v))),
@@ -144,16 +148,15 @@ export const getStats = async (params, tx = db) => {
  * @param {Object} params
  * @param {number} params.bucketSizeSeconds
  * @param {number} params.periodSeconds
- * @param {number} params.before
+ * @param {number} [params.before=0]
  * @param {string} params.monitorId
  * @param {string} params.orgId
  */
 export const getSeries = async (params, tx = db) => {
-    const upperLimit = sql`NOW() - ${params.before} * INTERVAL '1 second'`
-    const periodSeconds = params.periodSeconds
-    const bucketSizeSeconds = params.bucketSizeSeconds
+    const { bucketSizeSeconds, before = 0, monitorId, orgId, periodSeconds } = params
     const buckets = periodSeconds / bucketSizeSeconds
     if (buckets !== (buckets | 0)) return new AppError("Invalid bucket size given, try with a value that evenly divides the interval.", { status: 400, code: 'INVALID_INPUT' })
+    const upperLimit = sql`NOW() - ${before} * INTERVAL '1 second'`
     const lowerLimit = sql`${upperLimit} - ${periodSeconds} * INTERVAL '1 second'`
 
     const bucketsCte = tx
@@ -176,7 +179,7 @@ export const getSeries = async (params, tx = db) => {
     const scopedChecksCte = getScopedChecksCte(
         lowerLimit,
         upperLimit,
-        params.monitorId, tx
+        monitorId, tx
     )
 
     const seriesDataCte = tx
@@ -200,7 +203,7 @@ export const getSeries = async (params, tx = db) => {
             .groupBy(bucketsCte.bucketStart)
         )
 
-    const monitorMetaCte = getMonitorMetadataCte(params.monitorId, params.orgId, tx)
+    const monitorMetaCte = getMonitorMetadataCte(monitorId, orgId, tx)
 
     const db_response = await tx
         .with(bucketsCte, scopedChecksCte, seriesDataCte, monitorMetaCte)
@@ -210,8 +213,10 @@ export const getSeries = async (params, tx = db) => {
                 url: monitorMetaCte.url,
                 timeoutMs: monitorMetaCte.timeoutMs,
                 strictSuccess: monitorMetaCte.strictSuccess,
+                disabled: monitorMetaCte.disabled,
                 organizationId: monitorMetaCte.orgId,
                 intervalSeconds: monitorMetaCte.intervalSec,
+                openIncidentId: monitorMetaCte.openIncidentId,
             },
             series: sql`to_jsonb(${seriesDataCte}.*)`,
         })
@@ -230,4 +235,95 @@ export const getSeries = async (params, tx = db) => {
     }
 }
 
+/**
+ * @param {Object} params
+ * @param {number} params.periodSeconds
+ * @param {number} [params.before=0]
+ * @param {string} params.monitorId
+ * @param {string} params.orgId
+ */
+export const getIncidentStats = async (params, tx = db) => {
+    const { periodSeconds, before = 0, monitorId, orgId } = params
 
+    const upperLimit = sql`NOW() - ${before} * INTERVAL '1 second'`
+    const lowerLimit = sql`${upperLimit} - ${periodSeconds} * INTERVAL '1 second'`
+
+    const scopedIncidentsCte = tx
+        .$with('scoped_incidents')
+        .as(tx
+            .select()
+            .from(incidents)
+            .where(and(
+                eq(incidents.monitorId, monitorId),
+                lt(incidents.startedAt, upperLimit),
+                and(
+                    isNotNull(incidents.endedAt),
+                    gte(incidents.endedAt, lowerLimit),
+                )
+            ))
+            .orderBy(desc(isNull(incidents.endedAt)), desc(incidents.startedAt))
+        )
+
+    const openIncidentCte = tx
+        .$with('open_incident')
+        .as(tx
+            .select()
+            .from(incidents)
+            .where(and(
+                eq(incidents.monitorId, monitorId),
+                isNull(incidents.endedAt)
+            ))
+        )
+
+    const monitorMetaCte = getMonitorMetadataCte(monitorId, orgId, tx)
+
+    const db_response = await tx
+        .with(scopedIncidentsCte, openIncidentCte, monitorMetaCte)
+        .select({
+            monitor: {
+                id: monitorMetaCte.id,
+                url: monitorMetaCte.url,
+                timeoutMs: monitorMetaCte.timeoutMs,
+                strictSuccess: monitorMetaCte.strictSuccess,
+                disabled: monitorMetaCte.disabled,
+                organizationId: monitorMetaCte.orgId,
+                intervalSeconds: monitorMetaCte.intervalSec,
+                openIncidentId: monitorMetaCte.openIncidentId,
+            },
+            incident: {
+                id: scopedIncidentsCte.id,
+                startedAt: scopedIncidentsCte.startedAt,
+                endedAt: scopedIncidentsCte.endedAt,
+                errorType: scopedIncidentsCte.errorType,
+                httpStatus: scopedIncidentsCte.httpStatus,
+                errorMessage: scopedIncidentsCte.errorMessage,
+                notes: scopedIncidentsCte.notes,
+            },
+            openIncident: {
+                id: openIncidentCte.id,
+                startedAt: openIncidentCte.startedAt,
+                errorType: openIncidentCte.errorType,
+                httpStatus: openIncidentCte.httpStatus,
+                errorMessage: openIncidentCte.errorMessage,
+                notes: openIncidentCte.notes,
+            },
+        })
+        .from(monitorMetaCte)
+        .leftJoin(scopedIncidentsCte, eq(monitorMetaCte.id, scopedIncidentsCte.monitorId))
+        .leftJoin(openIncidentCte, eq(monitorMetaCte.id, openIncidentCte.monitorId))
+        .orderBy(scopedIncidentsCte.startedAt)
+
+    if (db_response.length === 0) return null
+
+    return {
+        monitor: db_response[0].monitor,
+        incidents: db_response[0].incident === null
+            ? null
+            : db_response.map(({ incident }) => ({
+                ...incident,
+                startedAt: new Date(incident.startedAt),
+                endedAt: incident.endedAt === null ? null : new Date(incident.endedAt)
+            })),
+        openIncident: db_response[0].openIncident,
+    }
+}
