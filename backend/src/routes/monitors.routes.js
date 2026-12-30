@@ -13,7 +13,7 @@ const monitorRouter = express.Router()
 // attaches orgId to res.locals object
 monitorRouter.use(orgIdHandler)
 
-// attaches userId to req.users.id
+// attaches userId to req.user.id
 monitorRouter.use(fakeAuth)
 
 // checks if ID is provided
@@ -26,7 +26,7 @@ monitorRouter.param("id", async (req, res, next, id) => {
 // gets all monitors registered by the organization
 monitorRouter.get("/", async (req, res) => {
     const db_result = await withUserId(
-        req.user,
+        req.user.id,
         async (tx) =>
             getMonitors({
                 orgId: res.locals.orgId,
@@ -39,7 +39,7 @@ monitorRouter.get("/", async (req, res) => {
 // gets one specific monitor as long as it's registered by the organization
 monitorRouter.get("/:id", async (req, res) => {
     const db_result = await withUserId(
-        req.user,
+        req.user.id,
         async (tx) =>
             getMonitor({
                 orgId: res.locals.orgId,
@@ -63,7 +63,7 @@ monitorRouter.post("/", bodyUrlChecker, async (req, res) => {
         strictSuccess: validateBoolean(body.strictSuccess),
     }
     const [new_monitor] = await withUserId(
-        req.user,
+        req.user.id,
         async (tx) =>
             insertMonitor(args, tx)
     )
@@ -74,7 +74,7 @@ monitorRouter.post("/", bodyUrlChecker, async (req, res) => {
 // attempts to delete a monitor within an organization
 monitorRouter.delete("/:id", async (req, res) => {
     const deleted = await withUserId(
-        req.user,
+        req.user.id,
         async (tx) =>
             deleteMonitor({
                 orgId: res.locals.orgId,
@@ -99,7 +99,7 @@ monitorRouter.patch('/:id', patchBodyHandler, async (req, res) => {
         strictSuccess: body.strictSuccess,
     }
     const updated = await withUserId(
-        req.user,
+        req.user.id,
         async (tx) =>
             patchMonitor(args, tx)
     )
@@ -126,7 +126,7 @@ monitorRouter.get('/:id/stats', async (req, res) => {
     }
 
     const stats = await withUserId(
-        req.user,
+        req.user.id,
         async (tx) =>
             getStats({
                 periodSeconds,
@@ -159,7 +159,7 @@ monitorRouter.get('/:id/series', async (req, res) => {
     }
 
     const series = await withUserId(
-        req.user,
+        req.user.id,
         async (tx) =>
             getSeries({
                 bucketSizeSeconds,
@@ -192,7 +192,7 @@ monitorRouter.get('/:id/incidents', async (req, res) => {
     }
 
     const incidents = await withUserId(
-        req.user,
+        req.user.id,
         async (tx) =>
             getIncidentStats({
                 periodSeconds,
