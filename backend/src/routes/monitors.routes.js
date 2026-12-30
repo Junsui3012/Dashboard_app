@@ -5,6 +5,8 @@ import { withUserId } from "../db/guc.js"
 import { fakeAuth } from "../../middlewares/fake_auth.js"
 import { deleteMonitor, getMonitor, getMonitors, insertMonitor, patchMonitor } from "../repos/monitors.repo.js"
 import { validateBoolean, validateIntervalSeconds, validateTimeoutMs } from "../../utils/validators.js"
+import { rangeToSeconds } from "../../utils/duration.js"
+import { getIncidentStats, getSeries, getStats } from "../repos/stats.repo.js"
 
 const monitorRouter = express.Router()
 
@@ -104,6 +106,104 @@ monitorRouter.patch('/:id', patchBodyHandler, async (req, res) => {
 
     if (updated.length === 0) throw new AppError(`Monitor not found`, { status: 404, code: "NOT_FOUND" })
     return res.json(updated[0])
+})
+
+// provides a summary of the checks along with the last check and last incident in the provided time period
+monitorRouter.get('/:id/stats', async (req, res) => {
+    const body = req.body
+    const monitorId = req.params.id
+    const orgId = res.locals.orgId
+    const { range, anchor } = req.query
+    if (!range) throw new AppError('A range is required for stats', { status: 400, code: 'INVALID_INPUT' })
+
+    const periodSeconds = rangeToSeconds(range)
+    if (periodSeconds === null) throw new AppError('Invalid range and/or anchor syntax', { status: 400, code: 'INVALID_INPUT' })
+    let before
+    if (!anchor) before = 0
+    else {
+        before = rangeToSeconds(anchor)
+        if (!before) throw new AppError('Invalid range and/or anchor syntax', { status: 400, code: 'INVALID_INPUT' })
+    }
+
+    const stats = await withUserId(
+        req.user,
+        async (tx) =>
+            getStats({
+                periodSeconds,
+                before,
+                monitorId,
+                orgId,
+            }, tx)
+    )
+
+    if (!stats) throw new AppError('Monitor not found', { status: 404, code: 'NOT_FOUND' })
+    return res.json(stats)
+})
+
+// provides a series of summary of the checks in buckets of provided size within the provided time period
+monitorRouter.get('/:id/series', async (req, res) => {
+    const body = req.body
+    const monitorId = req.params.id
+    const orgId = res.locals.orgId
+    const { range, anchor, bucket_size } = req.query
+    if (!range || !bucket_size) throw new AppError('Range and bucket size are required for series', { status: 400, code: 'INVALID_INPUT' })
+
+    const periodSeconds = rangeToSeconds(range)
+    const bucketSizeSeconds = rangeToSeconds(bucket_size)
+    if (periodSeconds === null || bucketSizeSeconds === null) throw new AppError('Invalid range, bucket size and/or anchor syntax', { status: 400, code: 'INVALID_INPUT' })
+    let before
+    if (!anchor) before = 0
+    else {
+        before = rangeToSeconds(anchor)
+        if (!before) throw new AppError('Invalid range and/or anchor syntax', { status: 400, code: 'INVALID_INPUT' })
+    }
+
+    const series = await withUserId(
+        req.user,
+        async (tx) =>
+            getSeries({
+                bucketSizeSeconds,
+                periodSeconds,
+                before,
+                monitorId,
+                orgId,
+            }, tx)
+    )
+
+    if (!series) throw new AppError('Monitor not found', { status: 404, code: 'NOT_FOUND' })
+    return res.json(series)
+})
+
+// provides a summary of the incidents in the provided time period
+monitorRouter.get('/:id/incidents', async (req, res) => {
+    const body = req.body
+    const monitorId = req.params.id
+    const orgId = res.locals.orgId
+    const { range, anchor } = req.query
+    if (!range) throw new AppError('A range is required for stats', { status: 400, code: 'INVALID_INPUT' })
+
+    const periodSeconds = rangeToSeconds(range)
+    if (periodSeconds === null) throw new AppError('Invalid range and/or anchor syntax', { status: 400, code: 'INVALID_INPUT' })
+    let before
+    if (!anchor) before = 0
+    else {
+        before = rangeToSeconds(anchor)
+        if (!before) throw new AppError('Invalid range and/or anchor syntax', { status: 400, code: 'INVALID_INPUT' })
+    }
+
+    const incidents = await withUserId(
+        req.user,
+        async (tx) =>
+            getIncidentStats({
+                periodSeconds,
+                before,
+                monitorId,
+                orgId,
+            }, tx)
+    )
+
+    if (!incidents) throw new AppError('Monitor not found', { status: 404, code: 'NOT_FOUND' })
+    return res.json(incidents)
 })
 
 export default monitorRouter

@@ -47,3 +47,8 @@ The helper functions and other objects that help us reuse same logic in multiple
 ## evaluators.js
 - This file contains utility functions and methods for performing evaluation analysis and relevant operations.
 - `getCheckLags` returns the monitorId, checkedAt time and the gap which is the time taken after the last check.
+
+## duration.js
+- This file stores the functions to normalize range and time inputs.
+- `validSuffix` is an object that stores the valid suffixes, mapped to their factors for conversion to seconds. The allowed suffixes are `s` for seconds, `m` for minutes, `h` for hours, `d` for days, `w` for weeks, `mo` for months and `y` for years.
+- `rangeToSeconds` is an object that takes a range string input and if valid, returns the equivalent seconds for that time period, if invalid, returns null.
