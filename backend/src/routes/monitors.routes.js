@@ -79,7 +79,7 @@ monitorRouter.delete("/:id", async (req, res) => {
             deleteMonitor({
                 orgId: res.locals.orgId,
                 monitorId: req.params.id,
-            })
+            }, tx)
     )
 
     if (deleted.length === 0) throw new AppError(`Monitor not found`, { status: 404, code: "NOT_FOUND" })
